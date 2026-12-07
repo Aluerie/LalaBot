@@ -306,7 +306,7 @@ async def send_systemctl(
     """
     command = f"`sudo systemctl {request} {service}`"
     # Discord renders the relative timestamp as "N seconds ago" and keeps it ticking, so the wait shows without edits.
-    await interaction.response.send_message(f"⏳ {command}… started <t:{int(time.time())}:R>")
+    await interaction.response.send_message(f"{const.LOADING_EMOTE} {command}… started <t:{int(time.time())}:R>")
     started = time.monotonic()
     try:
         returncode, output = await shell.run("sudo", "systemctl", request, service, timeout=SYSTEMCTL_TIMEOUT)

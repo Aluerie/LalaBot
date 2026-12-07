@@ -4,6 +4,8 @@ from typing import NamedTuple
 
 # Discord Message
 HU_EMOTE = "<:hu:1563745689010184232>"
+# Animated spinner, an application emoji, so it works in every server and DM.
+LOADING_EMOTE = "<a:loading:1579346233267593216>"
 
 # Discord Snowflakes
 OWNER_ID = 312204139751014400
