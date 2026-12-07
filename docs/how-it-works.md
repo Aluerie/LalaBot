@@ -297,7 +297,7 @@ Say IreBot raises an unhandled exception at 12:00:00.
 9. **12:05–12:10** `check_recoveries.sh` sees: the throttle file changed after the last recovery message, the service is active, and it's been active since after the crash for ≥ 5 minutes. It posts "✅ back up".
 10. healthchecks.io probably never notices: IreBot was only down for a few seconds, well within the 9-minute grace.
 
-If I tap **🔄 Restart** on the alert: LalaBot replies "⏳ `sudo systemctl restart irebot`…" right away, and edits it to "✅ … exited with code 0 after 12 s" once the bot is ready again (it waits up to 10 minutes). **📓 Tail** shows the last journal lines, **📁 Journal** sends the last 5000 lines as a file.
+If I tap **🔄 Restart** on the alert: LalaBot replies "⏳ `sudo systemctl restart irebot`… started 5 seconds ago" right away (a Discord timestamp that keeps counting up), and edits it to "✅ … exited with code 0 after 12 s" once the bot is ready again (it waits up to 10 minutes). **📓 Tail** shows the last journal lines, **📁 Journal** sends the last 5000 lines as a file.
 
 ### 🔁 A crash loop
 
@@ -396,7 +396,7 @@ The `ubuntu` user can read the whole journal without `sudo` (it's in the `adm` g
 
 **[ext/services.py](../ext/services.py)**: most commands. All owner-only, and hidden from members without Manage Server, so others don't even see them.
 
-- `/restart`, `/start`, `/stop`: run `sudo systemctl …`. Reply right away with ⏳, then edit the reply with the result. `/restart lalabot` just says bye, since it kills itself. `/start` and `/stop` don't offer LalaBot at all: a stopped LalaBot couldn't be started again from Discord.
+- `/restart`, `/start`, `/stop`: run `sudo systemctl …`. Reply right away with ⏳ and a live "started N seconds ago", then edit the reply with the result. `/restart lalabot` just says bye, since it kills itself. `/start` and `/stop` don't offer LalaBot at all: a stopped LalaBot couldn't be started again from Discord.
 - `/status`: each bot's state, since when, how many auto-restarts, as a Components V2 layout: a row per bot with a 🔄 Restart button next to it (the same `AlertButton` as the crash alerts), in a green container when all are up and red otherwise.
 - `/tail`, `/journal`: the journal as a code block, or as a file.
 - `/grep <bot> <pattern> [since]`: search a bot's journal (`journalctl --grep`). Shows the newest matches, and attaches all of them as a file when they don't fit.

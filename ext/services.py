@@ -305,7 +305,8 @@ async def send_systemctl(
     ``systemctl start``/``restart`` only return once the service is ready, which takes a bot a minute or more.
     """
     command = f"`sudo systemctl {request} {service}`"
-    await interaction.response.send_message(f"⏳ {command}…")
+    # Discord renders the relative timestamp as "N seconds ago" and keeps it ticking, so the wait shows without edits.
+    await interaction.response.send_message(f"⏳ {command}… started <t:{int(time.time())}:R>")
     started = time.monotonic()
     try:
         returncode, output = await shell.run("sudo", "systemctl", request, service, timeout=SYSTEMCTL_TIMEOUT)
