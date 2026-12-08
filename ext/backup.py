@@ -98,7 +98,7 @@ async def ping_backup_healthcheck(*, failed: bool = False) -> None:
 
 
 class Backup(commands.Cog):
-    """Backs up the VPS PostgreSQL database to its post in the bot-stuff forum every day.
+    """Backs up the VPS PostgreSQL database to its post in the bot-feeds forum every day.
 
     The daily task only runs as a systemd service, so a local run at home doesn't post backups too.
     """
@@ -156,7 +156,7 @@ class Backup(commands.Cog):
     @app_commands.command()
     @app_commands.default_permissions(manage_guild=True)
     async def backup(self, interaction: discord.Interaction[LalaBot]) -> None:
-        """💾 Back up the database to the bot-stuff forum right now."""
+        """💾 Back up the database to the bot-feeds forum right now."""
         if interaction.user.id != const.OWNER_ID:
             await interaction.response.send_message(f"{const.HU_EMOTE} Not for you.", ephemeral=True)
             return

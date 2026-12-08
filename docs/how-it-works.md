@@ -348,7 +348,7 @@ The stop during a deploy is clean (`SERVICE_RESULT=success`), so it doesn't aler
 
 1. **18:05 UTC**: LalaBot's `daily_backup` loop runs `pg_dump -f <temp file> alubot`.
 2. `check_dump()` refuses dumps under 100 KB or without the line `-- PostgreSQL database dump complete` at the end. `pg_dump` has once "succeeded" with a 0-byte file.
-3. The `.sql` file is posted to the backups post in the bot-stuff forum.
+3. The `.sql` file is posted to the backups post in the bot-feeds forum.
 4. LalaBot pings the backup healthcheck. On any failure: it pings `<url>/fail` and posts "❌ Daily database backup failed" with a ping.
 5. `/backup` does the same on demand (without the healthcheck ping when run at home).
 

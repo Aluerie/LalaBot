@@ -171,7 +171,7 @@ async def build_report(days: int) -> str:
 
 
 class Report(commands.Cog):
-    """Posts a weekly report of the bots' uptime, crashes and restarts to its post in the bot-stuff forum.
+    """Posts a weekly report of the bots' uptime, crashes and restarts to its post in the bot-feeds forum.
 
     The weekly post only happens as a systemd service and once `WEEKLY_REPORT_THREAD_ID` is set;
     /report works anytime.

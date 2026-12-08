@@ -9,7 +9,7 @@ LOADING_EMOTE = "<a:loading:1579346233267593216>"
 
 # Discord Snowflakes
 OWNER_ID = 312204139751014400
-# Posts (threads) in the bot-stuff forum channel, one per bot feature that posts to Discord.
+# Posts (threads) in the bot-feeds forum channel, one per bot feature that posts to Discord.
 DATABASE_BACKUP_THREAD_ID = 1575256163321389096
 # `None` turns the weekly post off; /report works either way.
 WEEKLY_REPORT_THREAD_ID: int | None = 1575370722312720535

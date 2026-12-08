@@ -11,7 +11,7 @@ if TYPE_CHECKING:
 
 
 async def get_thread(bot: commands.Bot, thread_id: int) -> discord.Thread:
-    """Get a post (thread) of the bot-stuff forum by its ID, fetching it when it isn't cached.
+    """Get a post (thread) of the bot-feeds forum by its ID, fetching it when it isn't cached.
 
     Archived threads aren't cached, hence the fetch. Sending a message to an archived thread unarchives it.
     Raises ``TypeError`` when the ID belongs to something other than a thread.
