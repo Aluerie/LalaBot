@@ -28,7 +28,7 @@ def record(
 
 
 def handler(cooldown: float = 3600.0) -> ErrorAlertHandler:
-    async def make() -> ErrorAlertHandler:
+    async def make() -> ErrorAlertHandler:  # ruff: ignore[unused-async] - the handler needs a running event loop
         return ErrorAlertHandler(cast("commands.Bot", None), cooldown=cooldown)
 
     return asyncio.run(make())

@@ -106,7 +106,7 @@ def test_problems() -> None:
 
 
 def render_json(*args: object, **kwargs: object) -> str:
-    async def build() -> str:  # a view needs a running event loop
+    async def build() -> str:  # ruff: ignore[unused-async] - a view needs a running event loop
         return json.dumps(render(*args, **kwargs).to_components(), ensure_ascii=False)  # ty: ignore[invalid-argument-type]
 
     return asyncio.run(build())

@@ -20,25 +20,23 @@ if TYPE_CHECKING:
 
 log = logging.getLogger(__name__)
 
-COMPARED_KEYS = frozenset(
-    {
-        "name",
-        "type",
-        "description",
-        "options",
-        "required",
-        "choices",
-        "value",
-        "min_value",
-        "max_value",
-        "min_length",
-        "max_length",
-        "autocomplete",
-        "channel_types",
-        "default_member_permissions",
-        "nsfw",
-    }
-)
+COMPARED_KEYS = frozenset({
+    "name",
+    "type",
+    "description",
+    "options",
+    "required",
+    "choices",
+    "value",
+    "min_value",
+    "max_value",
+    "min_length",
+    "max_length",
+    "autocomplete",
+    "channel_types",
+    "default_member_permissions",
+    "nsfw",
+})
 """Fields of a command (and its options and choices) that decide whether Discord has it right.
 
 Discord adds fields of its own (IDs, versions) and fills in defaults (``contexts``, ``integration_types``) that
@@ -102,7 +100,7 @@ class Cmd(commands.Cog):
         manual syncs slow. Comparing first needs no state of its own: Discord's copy of the commands is the state.
         """
         await self.bot.wait_until_ready()
-        try:
+        try:  # ruff: ignore[too-many-statements-in-try-clause] - every Discord call in it can fail the same way
             local = [command.to_dict(self.bot.tree) for command in self.bot.tree.get_commands()]
             remote = await self.bot.http.get_global_commands(self.bot.application_id)  # ty: ignore[invalid-argument-type]
             changed = changed_commands(local, remote)  # ty: ignore[invalid-argument-type]

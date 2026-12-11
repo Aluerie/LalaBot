@@ -84,12 +84,12 @@ async def output_of(*args: str) -> str | None:
 
 def resource_lines() -> list[str]:
     """Lines of /vps about uptime, load, memory and disk, read from ``/proc`` and the file system."""
-    boot = round(time.time() - float(Path("/proc/uptime").read_text().split()[0]))
+    boot = round(time.time() - float(Path("/proc/uptime").read_text(encoding="utf-8").split()[0]))
     load = os.getloadavg()
     cpus = os.cpu_count() or 1
     meminfo = {
         key: int(value.split()[0]) * 1024
-        for key, value in (line.split(":", 1) for line in Path("/proc/meminfo").read_text().splitlines())
+        for key, value in (line.split(":", 1) for line in Path("/proc/meminfo").read_text(encoding="utf-8").splitlines())
     }
     total, available = meminfo["MemTotal"], meminfo["MemAvailable"]
     memory_percent = available * 100 // total
@@ -118,7 +118,7 @@ def reboot_line() -> str:
     return f"⚠️ Needs a reboot for installed updates since <t:{since}:R>"
 
 
-async def vps_health_lines() -> list[str]:
+async def vps_health_lines() -> list[str]:  # ruff: ignore[too-many-locals]
     """Collect the lines of /vps: load, memory, disk, pending updates, failed units, databases and monitoring."""
     lines = resource_lines()
 

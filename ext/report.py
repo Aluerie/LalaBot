@@ -101,7 +101,7 @@ def format_duration(seconds: float) -> str:
         if seconds >= size or (not parts and unit == "s"):
             parts.append(f"{seconds // size} {unit}")
             seconds %= size
-        if len(parts) == 2:  # noqa: PLR2004
+        if len(parts) == 2:  # ruff: ignore[magic-value-comparison]
             break
     return " ".join(parts)
 

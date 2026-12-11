@@ -17,7 +17,7 @@ def child_env() -> dict[str, str]:
 
 
 # `timeout` is a parameter, not left to the caller's `asyncio.timeout`: cancelling would leave the process running.
-async def run(*args: str, timeout: float = 60.0) -> tuple[int, str]:  # noqa: ASYNC109
+async def run(*args: str, timeout: float = 60.0) -> tuple[int, str]:  # ruff: ignore[async-function-with-timeout]
     """Run a program and return its exit code together with its combined stdout and stderr.
 
     The process is killed and ``TimeoutError`` is raised if it takes longer than ``timeout`` seconds.

@@ -92,7 +92,7 @@ class ErrorAlertHandler(logging.Handler):
             return
         try:
             content = format_error(record)
-        except Exception:  # noqa: BLE001 - a logging handler must never raise
+        except Exception:  # ruff: ignore[blind-except] - a logging handler must never raise
             self.handleError(record)
             return
         self.loop.call_soon_threadsafe(self._start_sending, content)

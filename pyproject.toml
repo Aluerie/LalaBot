@@ -14,24 +14,27 @@ dependencies = [
 [tool.ruff]
 line-length = 125
 target-version = "py315"
+preview = true
 
 [tool.ruff.lint]
 select = ["ALL"]
 ignore = [
     "CPY",
     "D",
-    "F401",
-    "F402",
-    "F403",
-    "F405",
-    "PERF203",
-    "RUF001",
-    "RUF009",
-    "SIM105",
-    "UP034",
-    "ANN401",
-    "UP032",
-    "COM812",
+    "DOC",          # pydocstyle is off, so docstring sections are too
+    "no-self-use",  # cog commands and listeners have to be methods
+    "unused-import",
+    "import-shadowed-by-loop-var",
+    "undefined-local-with-import-star",
+    "undefined-local-with-import-star-usage",
+    "try-except-in-loop",
+    "ambiguous-unicode-character-string",
+    "function-call-in-dataclass-default-argument",
+    "suppressible-exception",
+    "extraneous-parentheses",
+    "any-type",
+    "f-string",
+    "missing-trailing-comma",
 ]
 
 [tool.ruff.format]
@@ -61,7 +64,8 @@ pythonpath = ["."]
 
 [tool.ruff.lint.per-file-ignores]
 "tests/**" = [
-    "INP001",  # tests/ is a folder of test files, not a package
-    "PLR2004", # magic values are the point of test expectations
-    "S101",    # pytest uses plain asserts
+    "implicit-namespace-package", # tests/ is a folder of test files, not a package
+    "magic-value-comparison",     # magic values are the point of test expectations
+    "assert",                     # pytest uses plain asserts
+    "compare-to-empty-string",    # `== ""` states the expected value exactly
 ]

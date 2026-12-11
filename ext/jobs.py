@@ -80,7 +80,7 @@ def jobs_query(schemas: Iterable[str]) -> str:
                regexp_replace(coalesce((regexp_match(btrim(last_error, E' \\n'), '[^\\n]*$'))[1], ''), '\\s+', ' ', 'g'),
                regexp_replace(left(coalesce(data ->> 'text', ''), 200), '\\s+', ' ', 'g')
         from "{schema}".scheduled_jobs
-        """  # noqa: S608 - the schema names are checked above, everything else is constant
+        """  # ruff: ignore[hardcoded-sql-expression] - the schema names are checked above, everything else is constant
         for schema in schemas
     ]
     return " union all ".join(parts) + " order by 6, 2"
@@ -108,7 +108,7 @@ def runs_summary_query(schemas: Iterable[str]) -> str:
         f"""
         select '{schema}', outcome, count(*) from "{schema}".scheduled_job_runs
         where finished_at > now() - interval '24 hours' group by outcome
-        """  # noqa: S608 - the schema names are checked, everything else is constant
+        """  # ruff: ignore[hardcoded-sql-expression] - the schema names are checked, everything else is constant
         for schema in checked_schemas(schemas)
     ]
     return " union all ".join(parts)
@@ -125,7 +125,7 @@ def gave_up_query(schemas: Iterable[str], since: int) -> str:
                regexp_replace(coalesce((regexp_match(btrim(error, E' \\n'), '[^\\n]*$'))[1], ''), '\\s+', ' ', 'g')
         from "{schema}".scheduled_job_runs
         where outcome = 'gave_up' and finished_at > to_timestamp({int(since)})
-        """  # noqa: S608 - the schema names are checked, `since` is an `int`, everything else is constant
+        """  # ruff: ignore[hardcoded-sql-expression] - the schema names are checked, `since` is an `int`, everything else is constant
         for schema in checked_schemas(schemas)
     ]
     return " union all ".join(parts)
@@ -392,9 +392,9 @@ def action_query(action: str, schema: str, job_id: int) -> str:
     # S608: the schema name is checked above and the ID is an `int`, everything else is constant
     return {
         # the bot claims it on its next poll, within 30 seconds
-        "retry": f"update {table} set retry_at = now() {where} and attempts > 0 returning id",  # noqa: S608
-        "clear": f"update {table} set last_error = null {where} and attempts = 0 returning id",  # noqa: S608
-        "confirm": f"delete from {table} {where} returning kind",  # noqa: S608
+        "retry": f"update {table} set retry_at = now() {where} and attempts > 0 returning id",  # ruff: ignore[hardcoded-sql-expression]
+        "clear": f"update {table} set last_error = null {where} and attempts = 0 returning id",  # ruff: ignore[hardcoded-sql-expression]
+        "confirm": f"delete from {table} {where} returning kind",  # ruff: ignore[hardcoded-sql-expression]
     }[action]
 
 
