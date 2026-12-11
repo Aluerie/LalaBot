@@ -72,6 +72,7 @@ There are four layers, each catching what the others can't:
 | No backup happened at all (LalaBot down at 18:05) | healthchecks.io: no backup ping for 1 day + 5 h | healthchecks.io alert | ❌ |
 | A deploy fails (lint, tests, or the bot won't start) | GitHub Actions | GitHub mobile push notification | ❌ |
 | A bot logs an exception but keeps running | the bot's own error webhook (shared `ErrorNotificationManager`) | message in #🦄errors | — |
+| LalaBot logs an error but keeps running (a failing loop, a broken command) | LalaBot's `ErrorAlertHandler` → the alerts webhook | ⚠️ in #🦄errors with the traceback, the same error at most once an hour | — |
 
 ---
 
@@ -387,7 +388,7 @@ The `ubuntu` user can read the whole journal without `sudo` (it's in the `adm` g
 
 ### 🐍 The bot
 
-**[main.py](../main.py)**: creates the bot and loads the extensions. In `setup_hook` it sends `READY=1` and starts `watchdog_loop()`. Extensions are loaded without `try/except` on purpose: a broken extension crashes LalaBot, so the crash alert fires, instead of LalaBot running and pinging healthchecks.io without its commands.
+**[main.py](../main.py)**: creates the bot and loads the extensions. In `setup_hook` it sends `READY=1`, starts `watchdog_loop()`, and in prod attaches `ErrorAlertHandler` to the root logger. Extensions are loaded without `try/except` on purpose: a broken extension crashes LalaBot, so the crash alert fires, instead of LalaBot running and pinging healthchecks.io without its commands.
 
 **[ext/health.py](../ext/health.py)**: LalaBot's own healthcheck. Every 5 min it pings `HEALTHCHECK_URL`, but only when connected to Discord (`is_ready()` *and* `ws.open`: `is_ready()` alone stays true while discord.py reconnects). Only runs as a systemd service, so running LalaBot at home can't hide an outage in prod.
 
@@ -420,6 +421,8 @@ The `ubuntu` user can read the whole journal without `sudo` (it's in the `adm` g
 **[ext/utils/shell.py](../ext/utils/shell.py)**: `run()`: run a program, return its exit code and output, kill it after a timeout. Children don't get the `NOTIFY_SOCKET` / `WATCHDOG_*` variables, or they'd try to notify systemd too.
 
 **[ext/utils/postgres.py](../ext/utils/postgres.py)**: `psql()`: run a query with the `psql` client and get the rows as lists of strings, for `/db` and `/jobs`.
+
+**[ext/utils/alerts.py](../ext/utils/alerts.py)**: the alerts channel. `ALERTS_WEBHOOK_URL_FILE` (`~/.config/failure-webhook-url`), `send_alert()`: post through that webhook, with buttons when given a view (`/jobs` alerts) and the owner ping when asked. `ErrorAlertHandler`: a logging handler for ERROR records (LalaBot's and discord.py's), which posts each with the end of its traceback and a ping. The same error (logger, message, exception type) goes out at most once an hour, so a loop failing every minute doesn't flood the channel, and its own failures to send are only logged, so a dead webhook can't loop.
 
 **[ext/utils/forum.py](../ext/utils/forum.py)**: `get_thread()`: fetch a forum post by ID (archived posts aren't cached, so it fetches).
 

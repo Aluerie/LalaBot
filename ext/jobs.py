@@ -20,8 +20,8 @@ import discord
 from discord import app_commands
 from discord.ext import commands, tasks
 
-from .services import ALERTS_WEBHOOK_URL_FILE
 from .utils import const
+from .utils.alerts import send_alert
 from .utils.postgres import psql
 from .utils.systemd import is_systemd_service
 
@@ -542,19 +542,7 @@ class Jobs(commands.Cog):
         for problem, action in actionable[:MAX_ALERT_BUTTONS]:
             view.add_item(JobButton(action, problem.job.schema, problem.job.id, label=f"#{problem.job.id}"))
         content = fit("🗓️ **Scheduled job problems** (more in /jobs)\n" + "\n".join(lines), 2000)
-        await self.send_alert(content, view)
-
-    async def send_alert(self, content: str, view: discord.ui.View) -> None:
-        """Post to the alerts channel through the alerts' webhook (LalaBot's own, so the buttons work)."""
-        url = ALERTS_WEBHOOK_URL_FILE.read_text(encoding="utf-8").strip()
-        webhook = discord.Webhook.from_url(url, client=self.bot)
-        mentions = discord.AllowedMentions.none()
-        try:
-            await webhook.send(content, view=view, allowed_mentions=mentions, wait=True)
-        except ValueError, discord.HTTPException:
-            # e.g. a webhook of no application (made by hand) can't have buttons: the text is what matters
-            log.warning("Could not send the job alert with buttons, sending it without", exc_info=True)
-            await webhook.send(content, allowed_mentions=mentions, wait=True)
+        await send_alert(self.bot, content, view)
 
     @app_commands.command()
     @app_commands.default_permissions(manage_guild=True)

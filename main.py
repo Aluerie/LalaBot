@@ -10,6 +10,7 @@ import discord
 from discord import app_commands
 from discord.ext import commands
 
+from ext.utils.alerts import ErrorAlertHandler
 from ext.utils.systemd import is_systemd_service, sd_notify, watchdog_loop
 from settings import env
 
@@ -77,6 +78,9 @@ class LalaBot(commands.Bot):
     async def setup_hook(self) -> None:
         sd_notify("READY=1")
         self.watchdog_task = asyncio.create_task(watchdog_loop())
+        if is_systemd_service():
+            # LalaBot's own errors (a failing loop, an unhandled command error) go to #errors, not only the journal
+            logging.getLogger().addHandler(ErrorAlertHandler(self))
         # No try/except: a broken extension should crash the bot, so the crash alert fires and systemd retries,
         # instead of LalaBot staying online (and pinging healthchecks.io) without its commands.
         for extension in initial_extensions:

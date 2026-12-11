@@ -19,6 +19,7 @@ from discord import app_commands
 from discord.ext import commands
 
 from .utils import const, shell
+from .utils.alerts import ALERTS_WEBHOOK_URL_FILE
 from .utils.systemd import monotonic_to_unix, show_services
 
 if TYPE_CHECKING:
@@ -440,10 +441,6 @@ class AlertButton(
                 await send_tail(interaction, self.service, 30)
             case _:
                 await send_journal(interaction, self.service, 5000)
-
-
-# The alert scripts read their Discord webhook URL from this file; /alertwebhook replaces it.
-ALERTS_WEBHOOK_URL_FILE = Path.home() / ".config" / "failure-webhook-url"
 
 
 def save_alerts_webhook_url(url: str) -> None:
