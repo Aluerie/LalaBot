@@ -30,7 +30,7 @@ flowchart LR
         db[("PostgreSQL 19")]
     end
     hc["healthchecks.io<br/>(dead man's switch)"]
-    discord["Discord<br/>#💖healthcheck"]
+    discord["Discord<br/>#🦄errors"]
     me["📱 me"]
 
     bots -- "READY=1, WATCHDOG=1" --> systemd
@@ -58,20 +58,20 @@ There are four layers, each catching what the others can't:
 
 | What goes wrong | Who notices | What I get | Fixes itself? |
 | --- | --- | --- | --- |
-| A bot crashes (exception kills the process) | systemd → `notify_failure.sh` | 💥 in #💖healthcheck within seconds, with the traceback and buttons | ✅ systemd restarts it in 10–30 s |
+| A bot crashes (exception kills the process) | systemd → `notify_failure.sh` | 💥 in #🦄errors within seconds, with the traceback and buttons | ✅ systemd restarts it in 10–30 s |
 | A bot crash-loops | same, throttled | one 💥 per 30 min, counting the crashes in between | 🔁 keeps retrying |
 | A crashed bot runs steadily again | `check_recoveries.sh` | ✅ "back up" 5–10 min later | — |
 | A bot freezes (event loop stuck) | systemd watchdog, after 120 s | 💥 with `result=watchdog` | ✅ killed and restarted |
 | A bot runs but is disconnected (Discord/Steam/Twitch/database) | healthchecks.io: the bot stops pinging | healthchecks.io alert after ~9–14 min | usually, when the library reconnects |
 | The whole VPS is down or offline | healthchecks.io: everything stops pinging | healthchecks.io alerts for every check | ❌ I have to look (Oracle console) |
-| Disk ≥ 90% full or < 10% memory available | `check_resources.sh` | ⚠️ in #💖healthcheck, reminder every 6 h, ✅ when fine | ❌ |
+| Disk ≥ 90% full or < 10% memory available | `check_resources.sh` | ⚠️ in #🦄errors, reminder every 6 h, ✅ when fine | ❌ |
 | Security updates not installed for 7 days | `check_updates.sh` | ⚠️ daily until fixed, then ✅ | ❌ |
 | VPS needs a reboot for 7 days | `check_updates.sh` | ⚠️ daily, then ✅ | ❌, use `/reboot` |
 | The monitoring itself breaks (timer, a check, the webhook) | `ping_monitoring.sh` → healthchecks.io | email / healthchecks.io app | ❌ |
 | The daily backup fails | LalaBot | ❌ message in the backups forum post + healthchecks.io `/fail` | retries tomorrow |
 | No backup happened at all (LalaBot down at 18:05) | healthchecks.io: no backup ping for 1 day + 2 h | healthchecks.io alert | ❌ |
 | A deploy fails (lint, tests, or the bot won't start) | GitHub Actions | GitHub mobile push notification | ❌ |
-| A bot logs an exception but keeps running | the bot's own error webhook (shared `ErrorNotificationManager`) | message in that bot's error channel | — |
+| A bot logs an exception but keeps running | the bot's own error webhook (shared `ErrorNotificationManager`) | message in #🦄errors | — |
 
 ---
 
@@ -174,7 +174,7 @@ My checks:
 
 | Check | Pinged by | Period / grace | Notifies via |
 | --- | --- | --- | --- |
-| AluBot, Dota2Bot, IreBot, LalaBot (one each) | each bot, every 5 min while healthy | 5 min / 9 min | Discord integration → #💖healthcheck |
+| AluBot, Dota2Bot, IreBot, LalaBot (one each) | each bot, every 5 min while healthy | 5 min / 9 min | Discord integration → #🦄errors |
 | Database backup | LalaBot, after each daily backup (`/fail` when it fails) | 1 day / 2 h | Discord integration |
 | VPS monitoring | `ping_monitoring.sh`, every 5 min | 5 min / 9 min | **email / the healthchecks.io app**, since the Discord webhook may be what's broken |
 
@@ -190,7 +190,7 @@ The webhook in use was created **by LalaBot** with `/alertwebhook`. That matters
 
 ## 🔔 Every notification, one by one
 
-### 🐚 In #💖healthcheck, from the scripts (webhook "VPS alerts")
+### 🐚 In #🦄errors, from the scripts (webhook "VPS alerts")
 
 #### 💥 A bot crashed
 
@@ -232,7 +232,7 @@ The webhook in use was created **by LalaBot** with `/alertwebhook`. That matters
 - *From:* the same script. Ubuntu creates `/var/run/reboot-required` when an update (usually a new kernel) needs a reboot; the alert fires once that file is a week old.
 - *Fix:* `/reboot` in Discord. *Then:* ✅ "The VPS is rebooted, the updates are in use."
 
-### 💓 In #💖healthcheck, from healthchecks.io
+### 💓 In #🦄errors, from healthchecks.io
 
 #### 💓 A bot's healthcheck is down
 
@@ -267,7 +267,7 @@ The webhook in use was created **by LalaBot** with `/alertwebhook`. That matters
 - **Backups forum post**: a `.sql` file every day at 18:05 UTC. On failure: "❌ Daily database backup failed, see `/journal lalabot`." with a ping.
 - **Weekly report forum post**: every Monday 09:00 UTC, each bot's uptime %, downtime, crashes, auto-restarts and starts over 7 days, plus VPS reboots.
 - **After `/reboot`**: "✅ The VPS is back up, the reboot took N s." in the channel where I ran it.
-- **Each bot's error webhook**: exceptions that *don't* kill the bot (a failed command, a broken task) go to that bot's error channel, through `shared`'s `ErrorNotificationManager`. That's separate from this setup but covers the "running, but something inside failed" case.
+- **Each bot's error webhook**: exceptions that *don't* kill the bot (a failed command, a broken task) go to #🦄errors through `shared`'s `ErrorNotificationManager`, each bot through its own webhook, so the sender name tells them apart (a test bot only logs them). That's separate from this setup but covers the "running, but something inside failed" case.
 
 ### 💜 In Twitch chat
 
