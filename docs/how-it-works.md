@@ -69,7 +69,7 @@ There are four layers, each catching what the others can't:
 | VPS needs a reboot for 7 days | `check_updates.sh` | ⚠️ daily, then ✅ | ❌, use `/reboot` |
 | The monitoring itself breaks (timer, a check, the webhook) | `ping_monitoring.sh` → healthchecks.io | email / healthchecks.io app | ❌ |
 | The daily backup fails | LalaBot | ❌ message in the backups forum post + healthchecks.io `/fail` | retries tomorrow |
-| No backup happened at all (LalaBot down at 18:05) | healthchecks.io: no backup ping for 1 day + 2 h | healthchecks.io alert | ❌ |
+| No backup happened at all (LalaBot down at 18:05) | healthchecks.io: no backup ping for 1 day + 5 h | healthchecks.io alert | ❌ |
 | A deploy fails (lint, tests, or the bot won't start) | GitHub Actions | GitHub mobile push notification | ❌ |
 | A bot logs an exception but keeps running | the bot's own error webhook (shared `ErrorNotificationManager`) | message in #🦄errors | — |
 
@@ -174,8 +174,8 @@ My checks:
 
 | Check | Pinged by | Period / grace | Notifies via |
 | --- | --- | --- | --- |
-| AluBot, Dota2Bot, IreBot, LalaBot (one each) | each bot, every 5 min while healthy | 5 min / 9 min | Discord integration → #🦄errors |
-| Database backup | LalaBot, after each daily backup (`/fail` when it fails) | 1 day / 2 h | Discord integration |
+| AluBot, Dota2Bot, IreBot, LalaBot (one each) | each bot, every 5 min while healthy | 5 min / 9 min | webhook integration → #🦄errors |
+| Database backup | LalaBot, after each daily backup (`/fail` when it fails) | 1 day / 5 h | webhook integration → #🦄errors |
 | VPS monitoring | `ping_monitoring.sh`, every 5 min | 5 min / 9 min | **email / the healthchecks.io app**, since the Discord webhook may be what's broken |
 
 So a dead bot is reported 9–14 minutes after its last good ping.

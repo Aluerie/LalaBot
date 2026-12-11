@@ -46,5 +46,5 @@ check '[ -s /home/ubuntu/.config/failure-webhook-url ]' "crash alert webhook URL
 check 'command -v curl >/dev/null' "curl is installed"
 echo
 echo "Not checkable from here: in healthchecks.io, every bot's check needs period 5 min / grace 9 min,"
-echo "the backup check period 1 day / grace 2 hours, and all of them the Discord integration for #🦄errors."
+echo "the backup check period 1 day / grace 5 hours, and all of them the webhook integration for #🦄errors."
 echo "The monitoring check (5 min / 9 min) also needs an email or app notification: it alerts when the webhook is gone."
