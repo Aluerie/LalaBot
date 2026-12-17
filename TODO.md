@@ -59,6 +59,18 @@ build it instead and push it to `ghcr.io/aluerie/<bot>`, and the VPS would only 
 * Against: the VPS is ARM, so CI needs an ARM runner (`ubuntu-24.04-arm`) or QEMU (slow);
   more Actions minutes (see the limits worry below); the VPS needs a token to pull private images.
 
+## 🦭 Consider Podman Quadlet (far future, on an OS upgrade or a new VPS)
+
+Quadlet turns a container into a plain systemd unit (`alubot.container` → `alubot.service`), so `systemctl`,
+`journalctl -u`, `ExecStopPost` crash alerts with `$SERVICE_RESULT` and `Notify=true` (READY=1 and watchdog pings
+from inside the container) would all work like before Docker. Revisit it when the VPS gets a new Ubuntu
+(26.04+ for Podman 5.x; 22.04's Podman 3.4 has no Quadlet) or moves to another machine.
+
+* For: one supervisor (systemd) for everything, LalaBot's `/systemctl`-style commands work unchanged;
+  rootless containers; the images and Dockerfiles stay the same.
+* Against: the compose files and the `docker events` crash watcher get thrown away; the AmneziaWG VPN runs in
+  Docker, so either two container runtimes share the firewall rules or the VPN (the only way in) has to move too.
+
 ## 💾 Find a second place for the database backups (someday)
 
 The daily backups only live in the Discord backups post, so losing that channel or Discord deleting attachments loses them all.
