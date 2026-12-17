@@ -49,6 +49,16 @@ Moving the database into the compose stack later is optional; decide once the bo
   the data lives in a Docker volume, so a wrong `docker compose down -v` or volume prune deletes it;
   LalaBot's `pg_dump`/`psql` would have to run through `docker exec`; one more thing that has to be up before the bots.
 
+## 📦 Build the bots' images in GitHub Actions and push them to ghcr.io (later)
+
+At first the deploy builds each bot's image on the VPS (`docker compose up -d --build --wait`). Later the CI could
+build it instead and push it to `ghcr.io/aluerie/<bot>`, and the VPS would only `docker compose pull` + `up`.
+
+* For: no build tools, uv cache or build load on the VPS; the exact tested image is what runs;
+  old tags stay in the registry, so a rollback is just "run the previous tag".
+* Against: the VPS is ARM, so CI needs an ARM runner (`ubuntu-24.04-arm`) or QEMU (slow);
+  more Actions minutes (see the limits worry below); the VPS needs a token to pull private images.
+
 ## 💾 Find a second place for the database backups (someday)
 
 The daily backups only live in the Discord backups post, so losing that channel or Discord deleting attachments loses them all.
