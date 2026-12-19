@@ -36,7 +36,7 @@ def handler(cooldown: float = 3600.0) -> ErrorAlertHandler:
 
 def test_without_traceback() -> None:
     text = format_error(record())
-    assert text.startswith("<@")
+    assert text.startswith("<@&")
     assert "**LalaBot** `ext.report`: Weekly report failed" in text
     assert "```" not in text
 

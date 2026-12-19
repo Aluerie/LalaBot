@@ -25,7 +25,7 @@ if [ $((NOW - LAST_SENT)) -lt "$THROTTLE_SECONDS" ]; then
     exit 0
 fi
 
-MESSAGE="<@312204139751014400> 💥 \`$1\` stopped: result=\`$SERVICE_RESULT\` ($EXIT_CODE $EXIT_STATUS)"
+MESSAGE="<@&1116171071528374394> 💥 \`$1\` stopped: result=\`$SERVICE_RESULT\` ($EXIT_CODE $EXIT_STATUS)"
 if [ "$SUPPRESSED" -gt 0 ]; then
     MESSAGE="$MESSAGE, plus $SUPPRESSED more failure(s) since the previous alert"
 fi

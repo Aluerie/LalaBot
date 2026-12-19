@@ -9,6 +9,8 @@ LOADING_EMOTE = "<a:loading:1579346233267593216>"
 
 # Discord Snowflakes
 OWNER_ID = 312204139751014400
+# The "error ping" role in my server: every alert in #errors (and the backup failure) mentions it.
+ERROR_PING_ROLE_ID = 1116171071528374394
 # Posts (threads) in the bot-feeds forum channel, one per bot feature that posts to Discord.
 DATABASE_BACKUP_THREAD_ID = 1575256163321389096
 # `None` turns the weekly post off; /report works either way.

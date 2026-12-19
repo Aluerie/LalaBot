@@ -181,6 +181,8 @@ My checks:
 
 So a dead bot is reported 9–14 minutes after its last good ping.
 
+The webhook integration's body mentions the **error ping** role (`<@&1116171071528374394>`), like every other alert in #🦄errors. That body lives in healthchecks.io's settings, not in this repo.
+
 ### 🪝 Discord webhooks
 
 A **webhook** is a URL that posts a message into one channel when you send it JSON, no bot needed. That's why the shell scripts can post alerts: they just `curl` it. The URL lives on the VPS in `~/.config/failure-webhook-url` (one line, never in git, readable only by `ubuntu`: anyone with the URL can post into the channel).
@@ -195,7 +197,7 @@ The webhook in use was created **by LalaBot** with `/alertwebhook`. That matters
 
 #### 💥 A bot crashed
 
-> @me 💥 `irebot.service` stopped: result=`exit-code` (exited 1)
+> @error ping 💥 `irebot.service` stopped: result=`exit-code` (exited 1)
 
 - *From:* [scripts/notify_failure.sh](../scripts/notify_failure.sh), run by systemd's `ExecStopPost` when a bot stops for any reason other than a clean stop.
 - *Contains:* the result (see the `SERVICE_RESULT` table above), the bot's last log lines in a code block (usually the traceback), and the buttons **🔄 Restart**, **📓 Tail**, **📁 Journal**.
@@ -212,7 +214,7 @@ The webhook in use was created **by LalaBot** with `/alertwebhook`. That matters
 
 #### 💽 Low disk space or memory
 
-> @me ⚠️ The VPS is low on disk space: 91% of / is used, 4.1G free
+> @error ping ⚠️ The VPS is low on disk space: 91% of / is used, 4.1G free
 
 - *From:* [scripts/check_resources.sh](../scripts/check_resources.sh), every 5 min.
 - *When:* `/` is ≥ 90% full, or ≤ 10% of RAM is available. Reminds every 6 h while it lasts.
@@ -220,7 +222,7 @@ The webhook in use was created **by LalaBot** with `/alertwebhook`. That matters
 
 #### 🔐 Security updates stuck
 
-> @me ⚠️ 12 security update(s) on the VPS aren't installed: is unattended-upgrades broken? (for 8 days)
+> @error ping ⚠️ 12 security update(s) on the VPS aren't installed: is unattended-upgrades broken? (for 8 days)
 
 - *From:* [scripts/check_updates.sh](../scripts/check_updates.sh).
 - *Why it exists:* automatic updates once failed silently for about 3 years, while their job kept reporting success.
@@ -228,7 +230,7 @@ The webhook in use was created **by LalaBot** with `/alertwebhook`. That matters
 
 #### 🔁 Reboot needed
 
-> @me ⚠️ The VPS needs a reboot to finish installing updates: `sudo reboot` (for 7 days)
+> @error ping ⚠️ The VPS needs a reboot to finish installing updates: `sudo reboot` (for 7 days)
 
 - *From:* the same script. Ubuntu creates `/var/run/reboot-required` when an update (usually a new kernel) needs a reboot; the alert fires once that file is a week old.
 - *Fix:* `/reboot` in Discord. *Then:* ✅ "The VPS is rebooted, the updates are in use."
@@ -422,7 +424,7 @@ The `ubuntu` user can read the whole journal without `sudo` (it's in the `adm` g
 
 **[ext/utils/postgres.py](../ext/utils/postgres.py)**: `psql()`: run a query with the `psql` client and get the rows as lists of strings, for `/db` and `/jobs`.
 
-**[ext/utils/alerts.py](../ext/utils/alerts.py)**: the alerts channel. `ALERTS_WEBHOOK_URL_FILE` (`~/.config/failure-webhook-url`), `send_alert()`: post through that webhook, with buttons when given a view (`/jobs` alerts) and the owner ping when asked. `ErrorAlertHandler`: a logging handler for ERROR records (LalaBot's and discord.py's), which posts each with the end of its traceback and a ping. The same error (logger, message, exception type) goes out at most once an hour, so a loop failing every minute doesn't flood the channel, and its own failures to send are only logged, so a dead webhook can't loop.
+**[ext/utils/alerts.py](../ext/utils/alerts.py)**: the alerts channel. `ALERTS_WEBHOOK_URL_FILE` (`~/.config/failure-webhook-url`), `send_alert()`: post through that webhook, with buttons when given a view (`/jobs` alerts) and the error ping role's mention when asked. `ErrorAlertHandler`: a logging handler for ERROR records (LalaBot's and discord.py's), which posts each with the end of its traceback and a ping. The same error (logger, message, exception type) goes out at most once an hour, so a loop failing every minute doesn't flood the channel, and its own failures to send are only logged, so a dead webhook can't loop.
 
 **[ext/utils/forum.py](../ext/utils/forum.py)**: `get_thread()`: fetch a forum post by ID (archived posts aren't cached, so it fetches).
 

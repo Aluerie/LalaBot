@@ -29,7 +29,7 @@ report() {
         last_sent=0
         [ -r "$state" ] && read -r last_sent < "$state"
         if [ $((NOW - last_sent)) -ge "$REMIND_SECONDS" ]; then
-            post "<@312204139751014400> ⚠️ $3 (for $(((NOW - $2) / 86400)) days)" && echo "$NOW" > "$state"
+            post "<@&1116171071528374394> ⚠️ $3 (for $(((NOW - $2) / 86400)) days)" && echo "$NOW" > "$state"
         fi
     elif [ -e "$state" ]; then
         post "$4" && rm -f "$state"

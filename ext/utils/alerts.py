@@ -13,7 +13,7 @@ from typing import TYPE_CHECKING, override
 
 import discord
 
-from .const import OWNER_ID
+from .const import ERROR_PING_ROLE_ID
 
 if TYPE_CHECKING:
     from discord.ext import commands
@@ -29,12 +29,13 @@ MESSAGE_LIMIT = 2000
 async def send_alert(bot: commands.Bot, content: str, view: discord.ui.View | None = None, *, ping: bool = False) -> None:
     """Post to the alerts channel through the alerts' webhook (LalaBot's own, so buttons work).
 
-    ``ping`` lets the owner mention in ``content`` notify; otherwise mentions stay silent.
+    ``ping`` lets the error ping role mention in ``content`` notify; otherwise mentions stay silent.
     A webhook of no application (made by hand) can't have buttons, so the alert is then sent without them.
     """
     url = ALERTS_WEBHOOK_URL_FILE.read_text(encoding="utf-8").strip()
     webhook = discord.Webhook.from_url(url, client=bot)
-    mentions = discord.AllowedMentions(users=[discord.Object(OWNER_ID)]) if ping else discord.AllowedMentions.none()
+    error_ping = discord.AllowedMentions(roles=[discord.Object(ERROR_PING_ROLE_ID)])
+    mentions = error_ping if ping else discord.AllowedMentions.none()
     if view is not None:
         try:
             await webhook.send(content, view=view, allowed_mentions=mentions, wait=True)
@@ -46,8 +47,8 @@ async def send_alert(bot: commands.Bot, content: str, view: discord.ui.View | No
 
 
 def format_error(record: logging.LogRecord) -> str:
-    """Format an error log record as an alert: the owner ping, the message, and the end of the traceback."""
-    head = f"<@{OWNER_ID}> ⚠️ **LalaBot** `{record.name}`: {record.getMessage()}"[:500]
+    """Format an error log record as an alert: the error ping role, the message, and the end of the traceback."""
+    head = f"<@&{ERROR_PING_ROLE_ID}> ⚠️ **LalaBot** `{record.name}`: {record.getMessage()}"[:500]
     if not record.exc_info or record.exc_info[0] is None:
         return head
     # zero-width space, so a ``` in the traceback doesn't close the code block

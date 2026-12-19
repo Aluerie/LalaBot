@@ -27,7 +27,7 @@ report() {
         last_sent=0
         [ -r "$state" ] && read -r last_sent < "$state"
         if [ $((NOW - last_sent)) -ge "$REMIND_SECONDS" ]; then
-            post "<@312204139751014400> ⚠️ The VPS is low on $1: $3" && echo "$NOW" > "$state"
+            post "<@&1116171071528374394> ⚠️ The VPS is low on $1: $3" && echo "$NOW" > "$state"
         fi
     elif [ -e "$state" ]; then
         post "✅ The VPS has enough $1 again: $3" && rm -f "$state"

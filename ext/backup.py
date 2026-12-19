@@ -145,7 +145,7 @@ class Backup(commands.Cog):
             await ping_backup_healthcheck(failed=True)
             try:
                 thread = await self.get_backup_thread()
-                await thread.send(f"<@{const.OWNER_ID}> ❌ Daily database backup failed, see `/journal lalabot`.")
+                await thread.send(f"<@&{const.ERROR_PING_ROLE_ID}> ❌ Daily database backup failed, see `/journal lalabot`.")
             except Exception:
                 log.exception("Failed to report the failed database backup")
 
