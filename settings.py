@@ -24,6 +24,7 @@ class Env(BaseSettings):
     DISCORD_TOKEN: str
     HEALTHCHECK_URL: str = ""
     BACKUP_HEALTHCHECK_URL: str = ""
+    WEBHOOK_SPAM: str = ""
 
 
 env = Env()

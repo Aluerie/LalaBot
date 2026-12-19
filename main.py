@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import re
 from typing import override
 
 import discord
@@ -11,6 +12,7 @@ from discord import app_commands
 from discord.ext import commands
 
 from ext.utils.alerts import ErrorAlertHandler
+from ext.utils.shell import run
 from ext.utils.systemd import is_systemd_service, sd_notify, watchdog_loop
 from settings import env
 
@@ -25,6 +27,16 @@ initial_extensions = (
     "ext.report",
     "ext.services",
 )
+
+
+async def describe_last_commit() -> str:
+    """Describe the commit LalaBot runs, for Discord: its short SHA linked to GitHub, then its title."""
+    _, last_commit = await run("git", "log", "-1", "--format=%h%x1f%H%x1f%s")
+    short_sha, sha, title = last_commit.strip().split("\x1f")
+    _, remote = await run("git", "remote", "get-url", "origin")
+    # SSH remote, also through a host alias from ~/.ssh/config: `git@github.com:o/r`, `git@gh-alias:o/r`
+    repo_url = re.sub(r"^[\w.-]+@[\w.-]+:", "https://github.com/", remote.strip()).removesuffix(".git")
+    return f"[`{short_sha}`](<{repo_url}/commit/{sha}>) {title}"
 
 
 class LalaTree(app_commands.CommandTree["LalaBot"]):
@@ -70,9 +82,27 @@ class LalaBot(commands.Bot):
             activity=discord.CustomActivity("👀 Checking the bots…" if is_systemd_service() else "🏠 Running at home"),
         )
         self.watchdog_task: asyncio.Task[None] | None = None
+        self.announced_ready: bool = False
 
     async def on_ready(self) -> None:
         log.info("Logged in as %s", self.user)
+        # `on_ready` also fires after reconnects: announce only the first one
+        if is_systemd_service() and not self.announced_ready:
+            self.announced_ready = True
+            await self.announce_ready()
+
+    async def announce_ready(self) -> None:
+        """Post to #spam that LalaBot is up, with the commit it runs, like the other bots do on start.
+
+        Never raises: a failed announcement must not break `on_ready`.
+        """
+        if not env.WEBHOOK_SPAM:
+            return
+        try:
+            content = f"✅ **LalaBot** is up on {await describe_last_commit()}"
+            await discord.Webhook.from_url(env.WEBHOOK_SPAM, client=self).send(content)
+        except Exception:
+            log.warning("Failed to announce that LalaBot is ready", exc_info=True)
 
     @override
     async def setup_hook(self) -> None:
