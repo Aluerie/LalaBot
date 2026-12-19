@@ -42,7 +42,7 @@ class Presence(commands.Cog):
     """Keeps LalaBot's Discord status in sync with whether the bots, LalaBot included, are up.
 
     So a glance at the member list (green, yellow or red LalaBot) tells whether everything is fine.
-    Only runs as a systemd service: at home there are no services to check.
+    Only runs as a systemd service: in dev there are no services to check.
     """
 
     def __init__(self, bot: LalaBot) -> None:

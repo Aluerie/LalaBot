@@ -670,7 +670,7 @@ class Services(commands.Cog):
     async def versions(self, interaction: discord.Interaction[LalaBot]) -> None:
         """🏷️ Show the commit each bot runs, and whether it's behind GitHub or not restarted since."""
         if sys.platform != "linux":
-            await interaction.response.send_message("🏠 Running at home, there are no deployed bots to check.")
+            await interaction.response.send_message("🛠️ Running in dev, there are no deployed bots to check.")
             return
         await interaction.response.defer()
         try:
@@ -694,7 +694,7 @@ class Services(commands.Cog):
     async def alertwebhook(self, interaction: discord.Interaction[LalaBot]) -> None:
         """🪝 Create LalaBot's own webhook in this channel and make the VPS alerts post through it, with buttons."""
         if sys.platform != "linux":
-            await interaction.response.send_message("🏠 Running at home, the VPS's alerts aren't here.", ephemeral=True)
+            await interaction.response.send_message("🛠️ Running in dev, the VPS's alerts aren't here.", ephemeral=True)
             return
         channel = interaction.channel
         if not isinstance(channel, discord.TextChannel):
@@ -720,7 +720,7 @@ class Services(commands.Cog):
     async def vps(self, interaction: discord.Interaction[LalaBot]) -> None:
         """🖥️ Show the VPS's health: load, memory, disk, pending updates, failed units, databases and monitoring."""
         if sys.platform != "linux":
-            await interaction.response.send_message("🏠 Running at home, there's no VPS to check.")
+            await interaction.response.send_message("🛠️ Running in dev, there's no VPS to check.")
             return
         await interaction.response.defer()
         lines = await vps_health_lines()
@@ -731,7 +731,7 @@ class Services(commands.Cog):
     async def reboot(self, interaction: discord.Interaction[LalaBot]) -> None:
         """🔁 Reboot the VPS, after a confirmation; every bot starts again on its own."""
         if sys.platform != "linux":
-            await interaction.response.send_message("🏠 Running at home, there's no VPS to reboot.")
+            await interaction.response.send_message("🛠️ Running in dev, there's no VPS to reboot.")
             return
         view = ConfirmReboot()
         await interaction.response.send_message(

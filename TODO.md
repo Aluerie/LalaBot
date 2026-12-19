@@ -23,7 +23,7 @@ The old clusters are kept stopped as a fallback for a week; once the bots and th
    sudo apt remove postgresql postgresql-15 postgresql-16 postgresql-client-15 postgresql-client-16 && sudo apt autoremove
    ```
 
-4. At home, uninstall the native PostgreSQL 17 (Windows service `postgresql-x64-17`): since 2026-11-27 the bots use
+4. On the dev machine, uninstall the native PostgreSQL 17 (Windows service `postgresql-x64-17`): since 2026-11-27 the bots use
    the `dev-db` container (PostgreSQL 19, port 5433, `make db`). Check first that nothing else needs it.
 
 ## 🔁 Reboot the VPS by itself when updates need it (maybe)
@@ -42,7 +42,7 @@ and `/reboot` is a manual step. LalaBot could do it on its own instead:
 The bots move to Docker first and keep using the host's PostgreSQL 19 (through `host-gateway`).
 Moving the database into the compose stack later is optional; decide once the bots run fine in containers.
 
-* For: the version is pinned in `compose.yml` (`postgres:19`), so the same file gives an identical database at home;
+* For: the version is pinned in `compose.yml` (`postgres:19`), so the same file gives an identical database in dev;
   major upgrades become "dump, change the tag, restore" instead of `pg_upgradecluster`; no more apt packages
   and extra clusters (like the 15/16 cleanup above).
 * Against: it already works, and moving it is the riskiest step of the migration (the data has to move);

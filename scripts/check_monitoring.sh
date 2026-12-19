@@ -3,7 +3,7 @@
 # Licensed under MPL-2.0, see the LICENSE file for details.
 # Show, for every bot on the VPS, whether its outage alerts are set up:
 # the unit is linked from the repo, uses notify + watchdog, runs the crash alert script, and has a healthcheck URL.
-# Run it on the VPS:  sh ~/LalaBot/scripts/check_monitoring.sh   (or `make monitoring` from LalaBot at home)
+# Run it on the VPS:  sh ~/LalaBot/scripts/check_monitoring.sh   (or `make monitoring` from LalaBot on the dev machine)
 
 ok() { printf '  \033[32m✔\033[0m %s\n' "$1"; }
 bad() { printf '  \033[31m✘\033[0m %s\n' "$1"; }

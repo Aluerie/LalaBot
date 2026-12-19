@@ -1,4 +1,4 @@
-# The home PostgreSQL that the bots use while developing: the same major version as on the VPS, holding a copy of prod.
+# The dev PostgreSQL that the bots use while developing: the same major version as on the VPS, holding a copy of prod.
 # The password is in the git-ignored `.env` next to this file (`POSTGRES_PASSWORD=...`), and in each bot's DATABASE_URL:
 #   DATABASE_URL=postgresql://postgres:<password>@localhost:5433/alubot
 #

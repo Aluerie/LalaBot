@@ -82,7 +82,7 @@ async def ping_backup_healthcheck(*, failed: bool = False) -> None:
     """Ping the healthchecks.io check of the backups: after every successful backup, or with ``/fail`` after a failed one.
 
     healthchecks.io then alerts when the daily backup fails or doesn't happen at all.
-    Only pings when running as a systemd service, so a backup made at home doesn't count.
+    Only pings when running as a systemd service, so a backup made in dev doesn't count.
     """
     if not env.BACKUP_HEALTHCHECK_URL or not is_systemd_service():
         return
@@ -100,7 +100,7 @@ async def ping_backup_healthcheck(*, failed: bool = False) -> None:
 class Backup(commands.Cog):
     """Backs up the VPS PostgreSQL database to its post in the bot-feeds forum every day.
 
-    The daily task only runs as a systemd service, so a local run at home doesn't post backups too.
+    The daily task only runs as a systemd service, so a run in dev doesn't post backups too.
     """
 
     def __init__(self, bot: LalaBot) -> None:

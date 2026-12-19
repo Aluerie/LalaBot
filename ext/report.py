@@ -223,7 +223,7 @@ class Report(commands.Cog):
             await interaction.response.send_message(f"{const.HU_EMOTE} Not for you.", ephemeral=True)
             return
         if sys.platform != "linux":
-            await interaction.response.send_message("🏠 Running at home, there's no journal of the bots to report on.")
+            await interaction.response.send_message("🛠️ Running in dev, there's no journal of the bots to report on.")
             return
         await interaction.response.defer()
         try:

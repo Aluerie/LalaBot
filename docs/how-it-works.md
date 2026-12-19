@@ -122,7 +122,7 @@ This matters for three things:
 2. "Started alubot." in the journal means it really got ready, which is what the weekly report counts as "up".
 3. A bot that never gets ready within `TimeoutStartSec` is killed and counts as a failure.
 
-How a program sends it: systemd gives the service an environment variable `NOTIFY_SOCKET` (a Unix socket path). The program sends the text `READY=1` as a datagram to that socket. That's all `sd_notify()` does in [ext/utils/systemd.py](../ext/utils/systemd.py) and in `shared/systemd.py`. Without `NOTIFY_SOCKET` (a bot started by hand, e.g. at home on Windows) it does nothing, and so does `watchdog_loop()` without `WATCHDOG_USEC`, so running a bot locally needs no special setup.
+How a program sends it: systemd gives the service an environment variable `NOTIFY_SOCKET` (a Unix socket path). The program sends the text `READY=1` as a datagram to that socket. That's all `sd_notify()` does in [ext/utils/systemd.py](../ext/utils/systemd.py) and in `shared/systemd.py`. Without `NOTIFY_SOCKET` (a bot started by hand, e.g. in dev on Windows) it does nothing, and so does `watchdog_loop()` without `WATCHDOG_USEC`, so running a bot in dev needs no special setup.
 
 When each bot sends `READY=1`:
 
@@ -352,7 +352,7 @@ The stop during a deploy is clean (`SERVICE_RESULT=success`), so it doesn't aler
 2. `check_dump()` refuses dumps under 100 KB or without the line `-- PostgreSQL database dump complete` at the end. `pg_dump` has once "succeeded" with a 0-byte file.
 3. The `.sql` file is posted to the backups post in the bot-feeds forum.
 4. LalaBot pings the backup healthcheck. On any failure: it pings `<url>/fail` and posts "❌ Daily database backup failed" with a ping.
-5. `/backup` does the same on demand (without the healthcheck ping when run at home).
+5. `/backup` does the same on demand (without the healthcheck ping when run in dev).
 
 ### 🔁 `/reboot`
 
@@ -392,7 +392,7 @@ The `ubuntu` user can read the whole journal without `sudo` (it's in the `adm` g
 
 **[main.py](../main.py)**: creates the bot and loads the extensions. In `setup_hook` it sends `READY=1`, starts `watchdog_loop()`, and in prod attaches `ErrorAlertHandler` to the root logger. Extensions are loaded without `try/except` on purpose: a broken extension crashes LalaBot, so the crash alert fires, instead of LalaBot running and pinging healthchecks.io without its commands.
 
-**[ext/health.py](../ext/health.py)**: LalaBot's own healthcheck. Every 5 min it pings `HEALTHCHECK_URL`, but only when connected to Discord (`is_ready()` *and* `ws.open`: `is_ready()` alone stays true while discord.py reconnects). Only runs as a systemd service, so running LalaBot at home can't hide an outage in prod.
+**[ext/health.py](../ext/health.py)**: LalaBot's own healthcheck. Every 5 min it pings `HEALTHCHECK_URL`, but only when connected to Discord (`is_ready()` *and* `ws.open`: `is_ready()` alone stays true while discord.py reconnects). Only runs as a systemd service, so running LalaBot in dev can't hide an outage in prod.
 
 **[ext/presence.py](../ext/presence.py)**: every minute, asks systemd for each bot's state (`systemctl show`) and sets LalaBot's Discord status: 🟢 all up, 🟡 something (re)starting, 🔴 something down. Only sends changes (presence updates are rate-limited).
 
@@ -418,7 +418,7 @@ The `ubuntu` user can read the whole journal without `sudo` (it's in the `adm` g
 
 **[ext/utils/const.py](../ext/utils/const.py)**: the owner ID, forum post IDs (backups, weekly report), the database name, and `SERVICES`: each bot's unit name, emoji and repo folder. Adding a bot here adds it to every command, the status light and the report.
 
-**[ext/utils/systemd.py](../ext/utils/systemd.py)**: `sd_notify()` (send `READY=1` / `WATCHDOG=1`), `watchdog_loop()`, `is_systemd_service()` (systemd sets `INVOCATION_ID` for every service, so its presence means "prod on the VPS", its absence "at home"), `show_services()` (parse `systemctl show`), and `monotonic_to_unix()` (systemd timestamps are microseconds since boot).
+**[ext/utils/systemd.py](../ext/utils/systemd.py)**: `sd_notify()` (send `READY=1` / `WATCHDOG=1`), `watchdog_loop()`, `is_systemd_service()` (systemd sets `INVOCATION_ID` for every service, so its presence means "prod on the VPS", its absence "dev"), `show_services()` (parse `systemctl show`), and `monotonic_to_unix()` (systemd timestamps are microseconds since boot).
 
 **[ext/utils/shell.py](../ext/utils/shell.py)**: `run()`: run a program, return its exit code and output, kill it after a timeout. Children don't get the `NOTIFY_SOCKET` / `WATCHDOG_*` variables, or they'd try to notify systemd too.
 
@@ -474,7 +474,7 @@ All are plain POSIX `sh` (run with `/bin/sh`, which is `dash` on Ubuntu), run as
 
 ### 🛠️ Everything else
 
-**[Makefile](../Makefile)**: run at home. `make monitoring` (the checklist above, over SSH), `make scp` (upload `.env` to the VPS).
+**[Makefile](../Makefile)**: run on the dev machine. `make monitoring` (the checklist above, over SSH), `make scp` (upload `.env` to the VPS).
 
 **[.github/workflows/deploy_service.yml](../.github/workflows/deploy_service.yml)**: the deploy (see the walkthrough).
 
@@ -578,7 +578,7 @@ Everything below follows from that.
 - **Pings only when healthy.** A process that's running but disconnected is the hardest failure to notice. Making the ping conditional turns it into a normal "pings stopped" alert.
 - **Throttling plus a recovery message.** A crash loop shouldn't flood the channel, but I still want to know how many crashes there were and when it's over.
 - **Monitoring the monitoring.** Alerts that fail silently are worse than none, so the alerting path itself pings healthchecks.io, which notifies me through a different channel.
-- **An explicit prod switch.** Running a bot at home must not ping prod's healthchecks (that would hide an outage) or post backups. AluBot, Dota2Bot and IreBot check `BOT_ENV=prod`, which only their units set. LalaBot still uses `is_systemd_service()` (systemd sets `INVOCATION_ID` for every service).
+- **An explicit prod switch.** Running a bot in dev must not ping prod's healthchecks (that would hide an outage) or post backups. AluBot, Dota2Bot and IreBot check `BOT_ENV=prod`, which only their units set. LalaBot still uses `is_systemd_service()` (systemd sets `INVOCATION_ID` for every service).
 
 ## 🕳️ What's not covered
 

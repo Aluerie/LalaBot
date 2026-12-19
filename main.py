@@ -79,7 +79,7 @@ class LalaBot(commands.Bot):
             intents=intents,
             tree_cls=LalaTree,
             # In prod, `ext.presence` replaces it with whether the bots are up once the first check is done.
-            activity=discord.CustomActivity("👀 Checking the bots…" if is_systemd_service() else "🏠 Running at home"),
+            activity=discord.CustomActivity("👀 Checking the bots…" if is_systemd_service() else "🛠️ Running in dev"),
         )
         self.watchdog_task: asyncio.Task[None] | None = None
         self.announced_ready: bool = False

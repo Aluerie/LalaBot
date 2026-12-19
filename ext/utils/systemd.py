@@ -47,7 +47,7 @@ def monotonic_to_unix(usec: str) -> int | None:
 
 
 def is_systemd_service() -> bool:
-    """Whether this process runs as a systemd service, i.e. in prod on the VPS rather than at home.
+    """Whether this process runs as a systemd service, i.e. in prod on the VPS rather than in dev.
 
     systemd sets ``INVOCATION_ID`` in the environment of every service it starts.
     """

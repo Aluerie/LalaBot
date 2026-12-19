@@ -30,17 +30,17 @@ help:  # Show this help
 	$(HELP_SCRIPT)
 
 
-##@ Home database
+##@ Dev database
 
 .PHONY: db
 .SILENT: db
-db:  # Start the home PostgreSQL (dev-db/compose.yml)
+db:  # Start the dev PostgreSQL (dev-db/compose.yml)
 	docker compose -f dev-db/compose.yml up -d --wait
 
 
 .PHONY: db-down
 .SILENT: db-down
-db-down:  # Stop the home PostgreSQL (the data stays)
+db-down:  # Stop the dev PostgreSQL (the data stays)
 	docker compose -f dev-db/compose.yml down
 
 

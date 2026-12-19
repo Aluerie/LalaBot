@@ -23,7 +23,7 @@ class Health(commands.Cog):
     """Pings an external healthchecks.io check while the bot is connected to Discord.
 
     When the pings stop (bot down, stuck, disconnected, or the whole VPS down), healthchecks.io alerts the owner.
-    Only pings when running as a systemd service, so a local run at home can't hide an outage in prod.
+    Only pings when running as a systemd service, so a run in dev can't hide an outage in prod.
     """
 
     def __init__(self, bot: LalaBot) -> None:
