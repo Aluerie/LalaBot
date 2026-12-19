@@ -4,10 +4,10 @@ This explains the whole setup behind my four bots on the VPS: what keeps them ru
 
 The bots:
 
-| Bot | Emoji | What it is | Repo folder on the VPS | systemd unit |
+| Bot | Emoji | What it is | Repo folder on the VPS | Runs as |
 | --- | --- | --- | --- | --- |
 | **AluBot** | 🦢 | Discord bot (discord.py) | `~/AluBot` | `alubot.service` |
-| **Dota2Bot** | ⚔️ | Steam / Dota 2 bot (steam.py) | `~/Dota2Bot` | `dota2bot.service` |
+| **Dota2Bot** | ⚔️ | Steam / Dota 2 bot (steam.py) | `~/Dota2Bot` | Docker container `dota2bot` (since 2026-12-19, see below) |
 | **IreBot** (IrenesBot) | 💜 | Twitch bot (twitchio) | `~/IrenesBot` | `irebot.service` |
 | **LalaBot** | 🖤 | This repo: the Discord bot that looks after the other three | `~/LalaBot` | `lalabot.service` |
 
@@ -514,6 +514,29 @@ LalaBot doesn't use `shared`: it's a plain discord.py bot with `logging`, so it 
 
 ---
 
+## 🐳 Bots in Docker containers
+
+Dota2Bot runs as a Docker container (Docker Compose, `~/Dota2Bot/compose.yml`) instead of a systemd service; its old `dota2bot.service` is masked, so nothing can start a second copy next to the container. Each systemd piece above has a Docker counterpart:
+
+| systemd service | Docker container |
+| --- | --- |
+| `Type=notify` + `READY=1` | the image's `HEALTHCHECK` on the health file (`BOT_HEALTH_FILE`) that `shared.runtime` touches once the bot is ready; `docker compose up --wait` waits for it |
+| `WatchdogSec=120` | none: the bot's freeze thread exits with code 70, and Docker restarts containers that exit. Docker doesn't restart an *unhealthy* container |
+| `Restart=always` | `restart: unless-stopped` (with Docker's own back-off between restarts) |
+| `ExecStopPost=notify_failure.sh` | LalaBot's `ext/containers.py`, which follows `docker events` |
+| `check_recoveries.sh` | the same cog: "✅ back up" after 5 healthy minutes |
+| the journal (`--unit=`) | the `journald` log driver: `journalctl CONTAINER_NAME=dota2bot` or `journalctl -t dota2bot` |
+| systemd's messages, for `/report` | `~/.local/state/lalabot/container-events.jsonl`, written by the same cog (dockerd keeps events only in memory) |
+| `sudo systemctl restart` | `docker restart` (LalaBot's user is in the `docker` group, no sudo) |
+
+How `ext/containers.py` tells a crash from a stop: `docker stop`, `docker restart`, a deploy's recreate and Docker's own shutdown all send the container a signal first, which shows up as a `kill` event before the `die`. A `die` without a `kill` is the bot exiting by itself: a crash alert when the exit code isn't 0 (70 is the freeze guard, 137 a SIGKILL), or after an `oom` event. `health_status: unhealthy` gets an alert too. Every event is appended to the history file, and after LalaBot's own restart it runs `docker events --since` the last recorded event, so a crash while it was down still gets its alert.
+
+`/versions` reads a container's commit from its image's `org.opencontainers.image.revision` label (the deploy passes `GIT_COMMIT`), since the start time says little: the container is recreated only when the image changes.
+
+The deploy (`.github/workflows/deploy.yml` in Dota2Bot) pulls, builds the image on the VPS (holding the Shared-Bot-Utilities lock, because the image copies that checkout), runs `docker compose up -d --wait` and prunes old images and week-old build cache. It also runs weekly, so the image gets the base image's security updates.
+
+---
+
 ## 🧰 Cheat sheet
 
 ### 💬 From Discord (LalaBot)
@@ -586,4 +609,4 @@ Everything below follows from that.
 - **Twitch problems behind connected sockets**: IreBot's healthcheck only sees that its conduit websockets are connected. An expired token or a broken EventSub subscription can leave them connected while no events arrive, and nothing notices until a command or alert doesn't work.
 - **healthchecks.io or Discord being down**: then I don't get the alerts that go through them.
 - **Backups only live in Discord.** There's no second copy elsewhere.
-- **Docker.** All of this is systemd-specific. When the bots move to Docker, the watchdog becomes a container `HEALTHCHECK` plus a restart policy, `ExecStopPost` becomes something watching Docker's events, and the journal stays if containers use the `journald` log driver. AluBot, Dota2Bot and IreBot are prepared for it: `BOT_ENV`, the freeze thread, the health file and the clean `SIGTERM` stop all work in a container.
+- **Docker.** The bots are moving to Docker one at a time; Dota2Bot is the first (see the section below). Most of this page still describes the systemd services. AluBot and IreBot are prepared for it: `BOT_ENV`, the freeze thread, the health file and the clean `SIGTERM` stop all work in a container.

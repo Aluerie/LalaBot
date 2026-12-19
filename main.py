@@ -21,6 +21,7 @@ log = logging.getLogger(__name__)
 initial_extensions = (
     "ext.backup",
     "ext.cmd",
+    "ext.containers",
     "ext.health",
     "ext.jobs",
     "ext.presence",

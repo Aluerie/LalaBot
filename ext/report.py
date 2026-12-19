@@ -17,9 +17,10 @@ import discord
 from discord import app_commands
 from discord.ext import commands, tasks
 
-from .utils import const, shell
+from .utils import bots, const, shell
+from .utils.container_events import ContainerEvent, read_history
 from .utils.forum import get_thread
-from .utils.systemd import is_systemd_service, show_services
+from .utils.systemd import is_systemd_service
 
 if TYPE_CHECKING:
     from main import LalaBot
@@ -34,7 +35,7 @@ BOOT_START = re.compile(r"(\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}) UTC")
 
 @dataclass(slots=True)
 class UnitSummary:
-    """What happened to a systemd service over the report's period."""
+    """What happened to a bot (systemd service or container) over the report's period."""
 
     downtime: float = 0.0
     """Seconds the service wasn't up (not "Started", i.e. not ready, for notify services)."""
@@ -78,6 +79,56 @@ def summarize_unit(events: list[tuple[float, str]], *, since: float, now: float,
                 down_since = None
         elif is_down_event(message) and down_since is None:
             down_since = timestamp
+    if down_since is not None:
+        summary.downtime += now - down_since
+    return summary
+
+
+def count_container_events(events: list[ContainerEvent]) -> UnitSummary:
+    """Count a container's crashes, auto-restarts and starts (getting healthy) in its events; no downtime yet."""
+    summary = UnitSummary()
+    stopping = exited_by_itself = False
+    for event in events:
+        match event.action:
+            case "kill":
+                stopping = True
+            case "die":
+                exited_by_itself = not stopping
+                summary.crashes += exited_by_itself and bool(event.exit_code)
+            case "start":
+                summary.auto_restarts += exited_by_itself
+                stopping = exited_by_itself = False
+            case "healthy":
+                summary.starts += 1
+            case _:
+                pass
+    return summary
+
+
+def summarize_container(events: list[ContainerEvent], *, since: float, now: float, up_now: bool) -> UnitSummary:
+    """Sum up a container's recorded events (``read_history``), in time order, like ``summarize_unit`` does a unit's.
+
+    It's up from ``healthy`` (the healthcheck's READY=1) until a ``kill`` (a stop someone asked for), ``die`` or
+    ``unhealthy``. A ``die`` without a ``kill`` before it is the bot exiting by itself, which Docker restarts:
+    a crash when its exit code isn't 0.
+    """
+    summary = count_container_events(events)
+
+    def is_up(event: ContainerEvent) -> bool:
+        return event.action == "healthy"
+
+    def is_down(event: ContainerEvent) -> bool:
+        return event.action in {"kill", "die", "unhealthy"}
+
+    first_up = next((is_up(event) for event in events if is_up(event) or is_down(event)), None)
+    was_up = up_now if first_up is None else not first_up
+    down_since = None if was_up else since
+    for event in events:
+        if is_up(event) and down_since is not None:
+            summary.downtime += event.time - down_since
+            down_since = None
+        elif is_down(event) and down_since is None:
+            down_since = event.time
     if down_since is not None:
         summary.downtime += now - down_since
     return summary
@@ -136,13 +187,17 @@ def journal_message(entry: dict[str, object]) -> str:
 
 
 async def build_report(days: int) -> str:
-    """Build the report of the last ``days`` days: every bot's uptime, crashes and restarts, and the VPS's reboots."""
+    """Build the report of the last ``days`` days: every bot's uptime, crashes and restarts, and the VPS's reboots.
+
+    The systemd services' come from systemd's messages in the journal, the containers' from LalaBot's own history
+    of their events (`ext.containers`).
+    """
     now = time.time()
     since = now - days * 86400
     returncode, output = await shell.run(
         "journalctl",
         "_PID=1",  # only systemd's own messages about the services, not what the bots log
-        *(f"UNIT={name}.service" for name in const.SERVICES),
+        *(f"UNIT={name}.service" for name in const.SERVICES if not bots.is_container(name)),
         f"--since=@{int(since)}",
         "--output=json",
         "--output-fields=MESSAGE,UNIT",
@@ -158,13 +213,20 @@ async def build_report(days: int) -> str:
             unit = str(entry.get("UNIT", "")).removesuffix(".service")
             events[unit].append((int(entry["__REALTIME_TIMESTAMP"]) / 1_000_000, journal_message(entry)))
 
-    states = await show_services(const.SERVICES, ["ActiveState"])
+    container_events: defaultdict[str, list[ContainerEvent]] = defaultdict(list)
+    for event in read_history(since=since):
+        container_events[event.name].append(event)
+
+    states = await bots.bot_states()
     _, boots = await shell.run("journalctl", "--list-boots", "--no-pager")
 
     lines = [f"📈 **Report for the last {days} days** (<t:{int(since)}:d> – <t:{int(now)}:d>)"]
     for name in const.SERVICES:
-        up_now = states.get(name, {}).get("ActiveState") == "active"
-        summary = summarize_unit(events[name], since=since, now=now, up_now=up_now)
+        up_now = name in states and states[name].state == bots.UP
+        if bots.is_container(name):
+            summary = summarize_container(container_events[name], since=since, now=now, up_now=up_now)
+        else:
+            summary = summarize_unit(events[name], since=since, now=now, up_now=up_now)
         lines.append(format_summary(name, summary, period=now - since))
     lines.append(f"🔁 VPS reboots: {count_boots(boots, since=since)}")
     return "\n".join(lines)

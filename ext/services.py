@@ -18,7 +18,7 @@ import discord
 from discord import app_commands
 from discord.ext import commands
 
-from .utils import const, shell
+from .utils import bots, const, shell
 from .utils.alerts import ALERTS_WEBHOOK_URL_FILE
 from .utils.systemd import monotonic_to_unix, show_services
 
@@ -202,18 +202,21 @@ def journal_message(header: str, lines: list[str]) -> str:
     return f"{header}\n```py\n{body}\n```"
 
 
-def format_version_line(
+def format_version_line(  # ruff: ignore[too-many-arguments]
     name: str,
     *,
     commit: str | None,
     behind: str | None,
     dirty: bool,
     started: int | None,
+    revision: str | None = None,
 ) -> str:
     """One line of /versions: the commit a bot's checkout is at, and whether that's what GitHub and the bot have.
 
     ``commit`` is ``git log -1 --format=%h%x00%ct%x00%s`` output, ``behind`` the count of commits on GitHub's ``main``
     missing from the checkout (``None`` when GitHub couldn't be reached), ``started`` when the bot last started.
+    For a container, ``revision`` is the commit its image was built from (``""`` when unknown) and replaces ``started``:
+    a push that changes nothing in the image doesn't restart the container, so its start time says little.
     """
     if commit is None:
         return f"❔ {label(name)}: couldn't read its git checkout"
@@ -225,7 +228,12 @@ def format_version_line(
         notes.append(f"⚠️ {behind} commit(s) behind GitHub")
     if dirty:
         notes.append("✏️ has local changes")
-    if started is not None and started < int(committed):
+    if revision is not None:
+        if not revision:
+            notes.append("❔ its image has no commit label")
+        elif not revision.startswith(short_hash):
+            notes.append(f"⚠️ its container runs `{revision[:7]}`, an image of another commit")
+    elif started is not None and started < int(committed):
         notes.append("⚠️ started before this commit, so it runs an older version")
     mark = "✅" if not notes else "⚠️" if any(note.startswith("⚠️") for note in notes) else "❔"
     line = f"{mark} {label(name)} `{short_hash}` {subject[:70]} (<t:{committed}:R>)"
@@ -291,54 +299,81 @@ class ConfirmReboot(discord.ui.View):
         await interaction.response.edit_message(content="👌 Not rebooting.", view=None)
 
 
-# How long to wait for `systemctl start/restart/stop`: AluBot may take up to 5 minutes to get ready
-# (`TimeoutStartSec=300`), and an interaction's reply can be edited for 15 minutes.
-SYSTEMCTL_TIMEOUT = 600
+# How long to wait for a bot to start, restart or stop: AluBot may take up to 5 minutes to get ready
+# (`TimeoutStartSec=300`, the containers' healthcheck `start-period`), and an interaction's reply can be edited
+# for 15 minutes.
+CONTROL_TIMEOUT = 600
 
 
-async def send_systemctl(
+async def run_control(request: Literal["restart", "stop", "start"], service: str) -> tuple[bool, str, str]:
+    """Start, restart or stop a bot, and wait until it's ready or stopped.
+
+    Returns whether it worked, how it ended (``exited with code 0 after 12 s.``) and the command's output.
+    For a systemd service, ``sudo systemctl`` does the waiting: ``start``/``restart`` return once it's ready.
+    For a container, ``docker start``/``restart`` return once the process runs, so this waits for the healthcheck too.
+    Raises ``TimeoutError`` after ``CONTROL_TIMEOUT``; the start or stop carries on anyway.
+    """
+    started = time.monotonic()
+    command = ("docker",) if bots.is_container(service) else ("sudo", "systemctl")
+    returncode, output = await shell.run(*command, request, service, timeout=CONTROL_TIMEOUT)
+    if returncode != 0 or request == "stop" or not bots.is_container(service):
+        return returncode == 0, f"exited with code {returncode} after {round(time.monotonic() - started)} s.", output
+
+    state = await bots.wait_until_up(service, CONTROL_TIMEOUT - (time.monotonic() - started))
+    if state is None:
+        raise TimeoutError
+    took = round(time.monotonic() - started)
+    if state.state == bots.UP:
+        return True, f"is healthy after {took} s.", output
+    return False, f"ended up {state.state} ({state.detail}) after {took} s.", output
+
+
+def control_command(request: str, service: str) -> str:
+    """How a start, restart or stop of a bot shows in the replies: the command it runs."""
+    return f"`docker {request} {service}`" if bots.is_container(service) else f"`sudo systemctl {request} {service}`"
+
+
+async def send_control(
     interaction: discord.Interaction,
     request: Literal["restart", "stop", "start"],
     service: str,
 ) -> None:
-    """Run ``sudo systemctl <request> <service>``, saying so right away, then edit the reply into how it went.
+    """Start, restart or stop a bot, saying so right away, then edit the reply into how it went.
 
-    ``systemctl start``/``restart`` only return once the service is ready, which takes a bot a minute or more.
+    Starting takes a bot a minute or more: the reply waits until it's ready.
     """
-    command = f"`sudo systemctl {request} {service}`"
+    command = control_command(request, service)
     # Discord renders the relative timestamp as "N seconds ago" and keeps it ticking, so the wait shows without edits.
     await interaction.response.send_message(f"{const.LOADING_EMOTE} {command}… started <t:{int(time.time())}:R>")
-    started = time.monotonic()
     try:
-        returncode, output = await shell.run("sudo", "systemctl", request, service, timeout=SYSTEMCTL_TIMEOUT)
+        ok, outcome, output = await run_control(request, service)
     except TimeoutError:
-        # Killing `systemctl` doesn't cancel the job: systemd carries on with it.
-        minutes = SYSTEMCTL_TIMEOUT // 60
+        # Killing `systemctl` or `docker` doesn't cancel the start or stop: systemd or Docker carries on with it.
+        minutes = CONTROL_TIMEOUT // 60
         await interaction.edit_original_response(content=f"⌛ {command} is still going after {minutes} min, see /status.")
         return
-    status = "✅" if returncode == 0 else "❌"
-    message = f"{status} {command} exited with code {returncode} after {round(time.monotonic() - started)} s."
+    message = f"{'✅' if ok else '❌'} {command} {outcome}"
     if output.strip():
         message += f"\n{codeblock(output)}"
     await interaction.edit_original_response(content=message)
 
 
 async def send_restart(interaction: discord.Interaction, service: str) -> None:
-    """Restart a service and reply with how it went; LalaBot itself only says bye, since it gets stopped."""
+    """Restart a bot and reply with how it went; LalaBot itself only says bye, since it gets stopped."""
     if service == "lalabot":
         # The command below kills this very process, so there would be nobody left to send the result.
         await interaction.response.send_message(f"🔄 Restarting {label(service)}, bye.")
         await asyncio.create_subprocess_exec("sudo", "systemctl", "restart", service)
         return
-    await send_systemctl(interaction, "restart", service)
+    await send_control(interaction, "restart", service)
 
 
 async def send_tail(interaction: discord.Interaction, service: str, lines: int) -> None:
-    """Reply with the last ``lines`` lines of a service's journal that fit into one message."""
+    """Reply with the last ``lines`` lines of a bot's journal that fit into one message."""
     await interaction.response.defer()
     # No sudo needed: the `ubuntu` user is in the `adm` group, which may read the whole system journal.
     returncode, output = await shell.run(
-        "journalctl", f"--unit={service}", f"--lines={lines}", "--output=json", "--output-fields=MESSAGE"
+        "journalctl", bots.journal_match(service), f"--lines={lines}", "--output=json", "--output-fields=MESSAGE"
     )
     if returncode != 0:
         await interaction.followup.send(f"❌ `journalctl` exited with code {returncode}.\n{codeblock(output)}")
@@ -351,7 +386,7 @@ async def send_tail(interaction: discord.Interaction, service: str, lines: int) 
 async def send_journal(interaction: discord.Interaction, service: str, lines: int) -> None:
     """Reply with the last ``lines`` lines of a service's journal as a file."""
     await interaction.response.defer()
-    returncode, output = await shell.run("journalctl", f"--unit={service}", f"--lines={lines}", "--no-pager")
+    returncode, output = await shell.run("journalctl", bots.journal_match(service), f"--lines={lines}", "--no-pager")
     if returncode != 0:
         await interaction.followup.send(f"❌ `journalctl` exited with code {returncode}.\n{codeblock(output)}")
         return
@@ -359,31 +394,30 @@ async def send_journal(interaction: discord.Interaction, service: str, lines: in
     await interaction.followup.send(file=file)
 
 
-def status_line(name: str, props: dict[str, str]) -> str:
-    """Describe a bot's service for /status: its state, since when, and how often systemd auto-restarted it."""
-    state = props.get("ActiveState", "?")
-    line = f"{STATE_EMOJIS.get(state, '❔')} {label(name)} {state} ({props.get('SubState', '?')})"
-    if state == "active" and (since := monotonic_to_unix(props.get("ActiveEnterTimestampMonotonic", ""))):
-        line += f" since <t:{since}:R>"
-    if (restarts := props.get("NRestarts", "0")) != "0":
-        line += f", auto-restarted {restarts} times"
+def status_line(name: str, state: bots.BotState) -> str:
+    """Describe a bot for /status: its state, since when, and how often systemd or Docker auto-restarted it."""
+    line = f"{STATE_EMOJIS.get(state.state, '❔')} {label(name)} {state.state} ({state.detail})"
+    if state.since is not None:
+        line += f" since <t:{state.since}:R>"
+    if state.restarts:
+        line += f", auto-restarted {state.restarts} times"
     return line
 
 
-def status_view(services: dict[str, dict[str, str]], now: int) -> discord.ui.LayoutView:
+def status_view(services: dict[str, bots.BotState], now: int) -> discord.ui.LayoutView:
     """Build /status: a row per bot with a 🔄 Restart button next to it, green when all are up, red otherwise.
 
     The buttons are the crash alerts' `AlertButton`s, so they work the same way and keep working after restarts.
     """
-    all_up = all(props.get("ActiveState") == "active" for props in services.values())
+    all_up = all(state.state == bots.UP for state in services.values())
     container = discord.ui.Container[discord.ui.LayoutView](
         accent_colour=discord.Colour.green() if all_up else discord.Colour.red()
     )
     container.add_item(discord.ui.TextDisplay("## 📊 Bots" + ("" if all_up else " · something is down")))
-    for name, props in services.items():
+    for name, state in services.items():
         button = AlertButton("restart", name, label="Restart", emoji="🔄")
         # a `DynamicItem` works as an accessory, it's only typed for both view kinds instead of `LayoutView`
-        container.add_item(discord.ui.Section(status_line(name, props), accessory=button))  # ty: ignore[invalid-argument-type]
+        container.add_item(discord.ui.Section(status_line(name, state), accessory=button))  # ty: ignore[invalid-argument-type]
     container.add_item(discord.ui.Separator())
     container.add_item(discord.ui.TextDisplay(f"-# Checked <t:{now}:R> · /vps for the server, /jobs for scheduled jobs"))
     view = discord.ui.LayoutView(timeout=None)
@@ -395,9 +429,10 @@ class AlertButton(
     discord.ui.DynamicItem[discord.ui.Button[discord.ui.View]],
     template=r"alert:(?P<action>restart|tail|journal):(?P<service>[a-z0-9_-]+)",
 ):
-    """🔄 Restart, 📓 Tail and 📁 Journal buttons under the crash alerts that scripts/notify_failure.sh posts.
+    """🔄 Restart, 📓 Tail and 📁 Journal buttons under the crash alerts, and the 🔄 Restart buttons of /status.
 
-    The alerts come from a shell script through LalaBot's webhook, so no view of LalaBot's sent these buttons.
+    The systemd services' alerts come from a shell script (scripts/notify_failure.sh) through LalaBot's webhook,
+    so no view of LalaBot's sent these buttons; the containers' alerts (`ext.containers`) use the same webhook.
     discord.py matches clicks by their custom ID against the template instead, which keeps old alerts' buttons
     working across restarts. Only works with a webhook LalaBot created itself (/alertwebhook): Discord sends
     the clicks to the webhook's application, and doesn't allow such buttons on webhooks of no application.
@@ -451,7 +486,7 @@ def save_alerts_webhook_url(url: str) -> None:
     ALERTS_WEBHOOK_URL_FILE.chmod(0o600)
 
 
-async def version_line(name: str, folder: Path, started: int | None) -> str:
+async def version_line(name: str, folder: Path, state: bots.BotState | None) -> str:
     """Build the /versions line of a bot from its git checkout, fetching GitHub's ``main`` first."""
     git = ("git", "-C", str(folder))
     fetched = await output_of(*git, "fetch", "--quiet", "origin", "main")
@@ -465,7 +500,8 @@ async def version_line(name: str, folder: Path, started: int | None) -> str:
         commit=commit,
         behind=behind.strip() if fetched is not None and behind is not None else None,
         dirty=bool(status and status.strip()),
-        started=started,
+        started=state.since if state else None,
+        revision=state.revision if state else None,
     )
 
 
@@ -481,7 +517,7 @@ GREP_MAX_MATCHES = 1000
 
 
 class Services(commands.Cog):
-    """Owner-only commands to manage the bots' systemd services on the VPS from Discord, and to check the VPS's health."""
+    """Owner-only commands to manage the bots (systemd services, Docker containers) on the VPS, and to check its health."""
 
     def __init__(self, bot: LalaBot) -> None:
         self.bot: LalaBot = bot
@@ -520,7 +556,7 @@ class Services(commands.Cog):
     @app_commands.default_permissions(manage_guild=True)
     @app_commands.choices(service=service_choices())
     async def restart(self, interaction: discord.Interaction[LalaBot], service: str) -> None:
-        """🔄 Restart a bot's systemd service.
+        """🔄 Restart a bot.
 
         Parameters
         ----------
@@ -536,39 +572,37 @@ class Services(commands.Cog):
     @app_commands.default_permissions(manage_guild=True)
     @app_commands.choices(service=service_choices(exclude=("lalabot",)))
     async def start(self, interaction: discord.Interaction[LalaBot], service: str) -> None:
-        """▶️ Start a bot's stopped systemd service.
+        """▶️ Start a stopped bot.
 
         Parameters
         ----------
         service
             Bot to start.
         """
-        await send_systemctl(interaction, "start", service)
+        await send_control(interaction, "start", service)
 
     @app_commands.command()
     @app_commands.default_permissions(manage_guild=True)
     @app_commands.choices(service=service_choices(exclude=("lalabot",)))
     async def stop(self, interaction: discord.Interaction[LalaBot], service: str) -> None:
-        """⏹️ Stop a bot's systemd service; it stays down until /start.
+        """⏹️ Stop a bot; it stays down until /start.
 
         Parameters
         ----------
         service
             Bot to stop.
         """
-        await send_systemctl(interaction, "stop", service)
+        await send_control(interaction, "stop", service)
 
     # --- STATUS / JOURNAL / LOGS --------------------------------------------------------------------------------------
 
     @app_commands.command()
     @app_commands.default_permissions(manage_guild=True)
     async def status(self, interaction: discord.Interaction[LalaBot]) -> None:
-        """📊 Show whether each bot is running, since when, and how many times systemd auto-restarted it."""
+        """📊 Show whether each bot is running, since when, and how many times it got auto-restarted."""
         await interaction.response.defer()
         try:
-            services = await show_services(
-                const.SERVICES, ["ActiveState", "SubState", "ActiveEnterTimestampMonotonic", "NRestarts"]
-            )
+            services = await bots.bot_states()
         except RuntimeError as error:
             await interaction.followup.send(f"❌ {codeblock(str(error))}")
             return
@@ -584,7 +618,7 @@ class Services(commands.Cog):
         service: str,
         lines: app_commands.Range[int, 1, 200] = 30,
     ) -> None:
-        """📓 Show the last lines of a bot's systemd journal right in the chat.
+        """📓 Show the last lines of a bot's journal right in the chat.
 
         Parameters
         ----------
@@ -604,7 +638,7 @@ class Services(commands.Cog):
         service: str,
         lines: app_commands.Range[int, 1, 20_000] = 5000,
     ) -> None:
-        """📁 Get the last lines of a bot's systemd journal as a file.
+        """📁 Get the last lines of a bot's journal as a file.
 
         Parameters
         ----------
@@ -625,7 +659,7 @@ class Services(commands.Cog):
         pattern: app_commands.Range[str, 1, 100],
         since: str = "1 day ago",
     ) -> None:
-        """🔎 Search a bot's systemd journal, e.g. for every Traceback of the last day.
+        """🔎 Search a bot's journal, e.g. for every Traceback of the last day.
 
         Parameters
         ----------
@@ -639,7 +673,7 @@ class Services(commands.Cog):
         await interaction.response.defer()
         returncode, output = await shell.run(
             "journalctl",
-            f"--unit={service}",
+            bots.journal_match(service),
             f"--grep={pattern}",
             f"--since={since}",
             f"--lines={GREP_MAX_MATCHES}",
@@ -674,18 +708,11 @@ class Services(commands.Cog):
             return
         await interaction.response.defer()
         try:
-            services = await show_services(const.SERVICES, ["ActiveEnterTimestampMonotonic"])
+            states = await bots.bot_states()
         except RuntimeError:
-            services = {}
+            states = {}
         lines = await asyncio.gather(
-            *(
-                version_line(
-                    name,
-                    Path.home() / service.folder,
-                    monotonic_to_unix(services.get(name, {}).get("ActiveEnterTimestampMonotonic", "")),
-                )
-                for name, service in const.SERVICES.items()
-            )
+            *(version_line(name, Path.home() / service.folder, states.get(name)) for name, service in const.SERVICES.items())
         )
         await interaction.followup.send("\n".join(lines))
 

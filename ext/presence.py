@@ -8,8 +8,8 @@ from typing import TYPE_CHECKING, override
 import discord
 from discord.ext import commands, tasks
 
-from .utils import const
-from .utils.systemd import is_systemd_service, show_services
+from .utils import bots
+from .utils.systemd import is_systemd_service
 
 if TYPE_CHECKING:
     from main import LalaBot
@@ -25,11 +25,10 @@ async def bots_presence() -> tuple[discord.Status, str]:
     * 🟡 idle: some bot is (re)starting or stopping, and none is down;
     * 🔴 do not disturb: some bot is down (failed or stopped).
     """
-    services = await show_services(const.SERVICES, ["ActiveState"])
-    states = {name: props.get("ActiveState", "?") for name, props in services.items()}
-    up = sum(state == "active" for state in states.values())
-    down = [name for name, state in states.items() if state in {"failed", "inactive"}]
-    busy = [name for name, state in states.items() if state in {"activating", "deactivating", "reloading"}]
+    states = {name: bot.state for name, bot in (await bots.bot_states()).items()}
+    up = sum(state == bots.UP for state in states.values())
+    down = [name for name, state in states.items() if state in bots.DOWN_STATES]
+    busy = [name for name, state in states.items() if state in bots.BUSY_STATES]
 
     if down:
         return discord.Status.dnd, f"🔴 {up}/{len(states)} up · {', '.join(down)} down"

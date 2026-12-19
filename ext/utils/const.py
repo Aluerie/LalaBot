@@ -1,6 +1,6 @@
 # Copyright (C) 2020-present, Irene Adler 💜 (@Aluerie).
 # Licensed under MPL-2.0, see the LICENSE file for details.
-from typing import NamedTuple
+from typing import Literal, NamedTuple
 
 # Discord Message
 HU_EMOTE = "<:hu:1563745689010184232>"
@@ -23,14 +23,23 @@ class Service(NamedTuple):
     """Shown next to the service's name in command options and replies."""
     folder: str
     """The bot's git checkout on the VPS, in the home folder."""
+    kind: Literal["unit", "container"] = "unit"
+    """How it runs on the VPS: a systemd service, or a Docker container (set up by the compose.yml in its folder)."""
 
 
-# systemd services on the VPS, by their unit name.
+# The bots on the VPS, by their systemd unit or Docker container name.
 SERVICES: dict[str, Service] = {
     "alubot": Service("🦢", "AluBot"),
-    "dota2bot": Service("⚔️", "Dota2Bot"),
+    "dota2bot": Service("⚔️", "Dota2Bot", "container"),
     "irebot": Service("💜", "IrenesBot"),
     "lalabot": Service("🖤", "LalaBot"),
 }
+
+
+def containers() -> list[str]:
+    """The names of the bots that run as Docker containers."""
+    return [name for name, service in SERVICES.items() if service.kind == "container"]
+
+
 # PostgreSQL database with the data of all the bots on the VPS.
 DATABASE_NAME = "alubot"

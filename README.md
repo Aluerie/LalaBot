@@ -8,16 +8,21 @@ so I can manage them from Discord, e.g. restart one from my phone when it is bro
 
 All of them are owner-only.
 
-* `/restart <service>`, `/start <service>`, `/stop <service>` — run `sudo systemctl` on a bot's service.
+Each bot runs either as a systemd service (AluBot, IreBot, LalaBot) or as a Docker container (Dota2Bot),
+set by `kind` in [ext/utils/const.py](ext/utils/const.py); the commands work the same for both.
+
+* `/restart <service>`, `/start <service>`, `/stop <service>` — run `sudo systemctl` on a bot's service,
+  or `docker` on its container (and wait until its healthcheck says it's ready).
   LalaBot can only be restarted from Discord: once stopped, nothing could start it back.
-* `/status` — whether each service is running, since when, and how many times systemd auto-restarted it,
+* `/status` — whether each bot is running, since when, and how many times systemd or Docker auto-restarted it,
   with a 🔄 Restart button next to each bot.
-* `/tail <service> [lines]` — the latest lines of a service's systemd journal, right in the chat as a code block.
-* `/journal <service> [lines]` — the latest lines of a service's systemd journal, as a file.
-* `/grep <service> <pattern> [since]` — search a service's journal, e.g. every `Traceback` of the last day;
+* `/tail <service> [lines]` — the latest lines of a bot's journal, right in the chat as a code block.
+* `/journal <service> [lines]` — the latest lines of a bot's journal, as a file.
+* `/grep <service> <pattern> [since]` — search a bot's journal, e.g. every `Traceback` of the last day;
   shows the newest matches and attaches all of them when they don't fit.
 * `/versions` — the commit each bot runs, and whether it's behind GitHub, has local changes,
-  or wasn't restarted since its last commit (a deploy that didn't fully go through).
+  or wasn't restarted since its last commit (a deploy that didn't fully go through);
+  for a container, whether its image was built from the checkout's commit (the image's revision label).
 * `/vps` — the VPS's health: uptime, load, memory, disk, pending updates, whether it needs a reboot,
   failed systemd units, PostgreSQL clusters and whether the monitoring checks below pass.
 * `/reboot` — reboot the VPS after a confirmation button; LalaBot says when it's back and how long it took.
@@ -62,7 +67,15 @@ LalaBot doesn't watch the other bots anymore; monitoring lives outside of any bo
   A crash loop only posts once per 30 minutes per service, counting the failures in between.
   Once a crashed service has run steadily for 5 minutes, [scripts/check_recoveries.sh](scripts/check_recoveries.sh)
   (run by `vps-resources.timer`) posts "✅ back up", with how many more failures there were since the alert.
+* **`docker events`** — the same for the bots in Docker containers, from LalaBot itself
+  ([ext/containers.py](ext/containers.py)): it follows their events, posts a crash alert (with the same buttons and
+  throttling) when a container exits by itself with an error, runs out of memory or turns unhealthy, and "✅ back up"
+  after 5 healthy minutes. A `die` with a `kill` before it is a stop someone asked for (`docker stop`, a deploy), not
+  a crash. dockerd keeps events only in memory, so LalaBot records them in `~/.local/state/lalabot/container-events.jsonl`
+  for `/report`, and after its own restart it catches up on the events it missed.
 * **systemd watchdog** — with `Type=notify` + `WatchdogSec=`, a bot whose event loop gets stuck is restarted automatically.
+  A container has no watchdog: the bot's own freeze guard (`shared.runtime`) exits with code 70 instead,
+  and Docker's `restart: unless-stopped` starts it again. Docker never restarts an *unhealthy* container by itself.
 * **Disk space and memory** — `vps-resources.timer` runs [scripts/check_resources.sh](scripts/check_resources.sh)
   every 5 minutes, which posts to the same webhook when `/` is 90%+ full or less than 10% of RAM is available,
   reminds every 6 hours while it lasts, and posts again once it's fine.
@@ -75,7 +88,7 @@ LalaBot doesn't watch the other bots anymore; monitoring lives outside of any bo
 * **Database backups** — after every successful backup LalaBot pings a daily healthchecks.io check
   (`BACKUP_HEALTHCHECK_URL` in `.env`), and pings its `/fail` URL when the daily backup fails.
   So healthchecks.io alerts both on a failed backup and on a day without one.
-* **LalaBot's Discord status** — every minute LalaBot checks the bots' services (itself included) and shows the result
+* **LalaBot's Discord status** — every minute LalaBot checks the bots (itself included) and shows the result
   in its status: 🟢 online "All 4 bots up", 🟡 idle while one is (re)starting, 🔴 Do Not Disturb when one is down.
 * **Check it all** — `make monitoring` shows whether every bot and the timer above are set up on the VPS.
 
