@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import asyncio
+from pathlib import Path
 from unittest.mock import AsyncMock, MagicMock, patch
 
 from discord import app_commands
@@ -48,3 +49,8 @@ def test_on_error_answers_a_failed_check_without_logging_an_error() -> None:
     text = interaction.response.send_message.await_args.args[0]
     assert "Not for you" in text
     assert interaction.response.send_message.await_args.kwargs == {"ephemeral": True}
+
+
+def test_every_extension_is_loaded() -> None:
+    files = {f"ext.{path.stem}" for path in (Path(__file__).parents[1] / "ext").glob("*.py") if path.stem != "__init__"}
+    assert set(main.initial_extensions) == files

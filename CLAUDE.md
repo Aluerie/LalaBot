@@ -23,7 +23,7 @@ logs, back up the database, and alert on crashes. Every command and every alert 
 A push to `main` deploys (`.github/workflows/deploy.yml`): the checks above, then `git pull` and
 `systemctl restart lalabot` on the VPS. LalaBot is the one bot not in Docker: it watches the containers,
 so it runs as a plain systemd service. A broken commit never deploys, but a passing one goes live right away.
-When you add an extension, add it to the import check at the end of the workflow's `check` job too.
+A new extension goes into `initial_extensions` in `main.py` (a test checks every `ext/*.py` is there).
 
 ## 📐 Conventions
 

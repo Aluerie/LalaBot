@@ -32,11 +32,15 @@ jobs:
         run: uv run pytest
 
       - name: Import the bot and its extensions
-        run: uv run python -c "import main, ext.backup, ext.cmd, ext.containers, ext.health, ext.jobs, ext.presence, ext.report, ext.services"
+        run: uv run python -c "import importlib, main; [importlib.import_module(name) for name in main.initial_extensions]"
 
   deploy:
     needs: check
     runs-on: ubuntu-latest
+    # Two quick pushes deploy one after the other, never at the same time on the VPS.
+    concurrency:
+      group: deploy
+      cancel-in-progress: false
     steps:
       - name: Restarting the bot
         uses: appleboy/ssh-action@0ff4204d59e8e51228ff73bce53f80d53301dee2 # v1.2.5
@@ -49,6 +53,6 @@ jobs:
             set -e
             cd ./LalaBot
             git pull --ff-only
-            ~/.local/bin/uv sync --no-dev
+            ~/.local/bin/uv sync --locked --no-dev
             sudo systemctl daemon-reload
             sudo systemctl restart lalabot.service
