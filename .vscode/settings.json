@@ -1,7 +1,3 @@
 {
-    "python.REPL.enableREPLSmartSend": false,
-    "cSpell.words": [
-        "healthchecks",
-        "lalabot"
-    ]
+    "python.REPL.enableREPLSmartSend": false
 }

@@ -1,7 +1,7 @@
 [project]
 name = "lalabot"
 version = "0.1.0"
-description = "🤖 Discord bot to control my bots' systemd services from Discord"
+description = "🤖 Discord bot that looks after my other bots on the VPS: restarts, logs, crash alerts and backups"
 readme = "README.md"
 license = { file = "LICENSE" }
 requires-python = ">=3.15"
@@ -24,10 +24,6 @@ ignore = [
     "D",
     "DOC",          # pydocstyle is off, so docstring sections are too
     "no-self-use",  # cog commands and listeners have to be methods
-    "unused-import",
-    "import-shadowed-by-loop-var",
-    "undefined-local-with-import-star",
-    "undefined-local-with-import-star-usage",
     "try-except-in-loop",
     "ambiguous-unicode-character-string",
     "function-call-in-dataclass-default-argument",
