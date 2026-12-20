@@ -79,6 +79,53 @@ select (select count(*) from connections),
        current_setting('max_connections'),
        (select string_agg(client || ' ' || count, ', ' order by count desc, client) from clients)
 """
+# Queries running for over a minute, and transactions left open for over a minute: the signs of a stuck handler or
+# a pool connection that was never given back. An open transaction also holds its locks and keeps vacuum from
+# cleaning up after it. Only clients' connections: autovacuum workers are "active" for long too, on purpose.
+SLOW_QUERY = """
+select coalesce(nullif(application_name, ''), usename, '?'),
+       state,
+       extract(epoch from now() - coalesce(xact_start, query_start))::bigint,
+       left(regexp_replace(query, '\\s+', ' ', 'g'), 60)
+from pg_stat_activity
+where datname = current_database() and backend_type = 'client backend' and pid <> pg_backend_pid()
+  and ((state = 'active' and now() - query_start > interval '1 minute')
+    or (state like 'idle in transaction%' and now() - xact_start > interval '1 minute'))
+order by 3 desc
+limit 3
+"""
+# Tables with more dead rows (left by updates and deletes) than autovacuum's default trigger (20% of the live rows):
+# normal for a moment, but a table that stays here means autovacuum can't keep up or is blocked.
+VACUUM_QUERY = """
+select schemaname || '.' || relname, n_dead_tup, n_live_tup,
+       coalesce(extract(epoch from greatest(last_vacuum, last_autovacuum))::bigint::text, '')
+from pg_stat_user_tables
+where n_dead_tup >= 1000 and n_dead_tup > 0.2 * n_live_tup
+order by n_dead_tup desc
+limit 3
+"""
+
+
+def slow_query_lines(rows: list[list[str]]) -> list[str]:
+    """Lines of /db about long queries and open transactions (``SLOW_QUERY`` rows)."""
+    if not rows:
+        return ["⏱️ No query running or transaction open for over a minute"]
+    lines = ["⚠️ Running or open for over a minute:"]
+    for client, state, seconds, query in rows:
+        code = query.replace("`", "'")  # a backtick would end the inline code
+        lines.append(f"- {client} {state} for {int(seconds) // 60} min: `{code}`")
+    return lines
+
+
+def vacuum_lines(rows: list[list[str]]) -> list[str]:
+    """Lines of /db about tables waiting for a vacuum (``VACUUM_QUERY`` rows)."""
+    if not rows:
+        return ["🧹 No table waits for a vacuum"]
+    lines = ["🧹 Waiting for a vacuum:"]
+    for table, dead, live, vacuumed in rows:
+        when = f"vacuumed <t:{vacuumed}:R>" if vacuumed else "never vacuumed"
+        lines.append(f"- `{table}` {int(dead):,} dead rows to {int(live):,} live, {when}")
+    return lines
 
 
 async def ping_backup_healthcheck(*, failed: bool = False) -> None:
@@ -187,11 +234,11 @@ class Backup(commands.Cog):
     @app_commands.command()
     @app_commands.default_permissions(manage_guild=True)
     async def db(self, interaction: discord.Interaction[LalaBot]) -> None:
-        """🐘 Show the database's health: size, biggest tables, connections and the last backup."""
+        """🐘 Show the database's health: size, tables, connections, slow queries, vacuum, the last backup."""
         await interaction.response.defer()
         try:
-            database, tables, connections = await asyncio.gather(
-                psql(DATABASE_QUERY), psql(TABLES_QUERY), psql(CONNECTIONS_QUERY)
+            database, tables, connections, slow, vacuum = await asyncio.gather(
+                psql(DATABASE_QUERY), psql(TABLES_QUERY), psql(CONNECTIONS_QUERY), psql(SLOW_QUERY), psql(VACUUM_QUERY)
             )
         except shell.SHELL_ERRORS as error:
             await interaction.followup.send(f"❌ Couldn't query the database: {error}"[:2000])
@@ -207,6 +254,8 @@ class Backup(commands.Cog):
             f"{connections_mark} Connections: {total} of max {maximum}, {active} active ({per_client})",
             "📦 Biggest tables:",
             *(f"- `{name}` {table_size}, {int(rows):,} rows" for name, table_size, rows in tables),
+            *slow_query_lines(slow),
+            *vacuum_lines(vacuum),
             await self.last_backup_line(),
         ]
         await interaction.followup.send("\n".join(lines))
