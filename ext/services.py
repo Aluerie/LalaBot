@@ -14,6 +14,7 @@ import time
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Literal, Self, override
 
+import aiohttp
 import discord
 from discord import app_commands
 from discord.ext import commands
@@ -202,21 +203,19 @@ def journal_message(header: str, lines: list[str]) -> str:
     return f"{header}\n```py\n{body}\n```"
 
 
-def format_version_line(  # ruff: ignore[too-many-arguments]
+def format_version_line(
     name: str,
     *,
     commit: str | None,
     behind: str | None,
-    dirty: bool,
-    started: int | None,
-    revision: str | None = None,
+    dirty: bool = False,
+    started: int | None = None,
 ) -> str:
-    """One line of /versions: the commit a bot's checkout is at, and whether that's what GitHub and the bot have.
+    """One line of /versions: the commit a bot runs, and whether that's what GitHub and the bot have.
 
     ``commit`` is ``git log -1 --format=%h%x00%ct%x00%s`` output, ``behind`` the count of commits on GitHub's ``main``
-    missing from the checkout (``None`` when GitHub couldn't be reached), ``started`` when the bot last started.
-    For a container, ``revision`` is the commit its image was built from (``""`` when unknown) and replaces ``started``:
-    a push that changes nothing in the image doesn't restart the container, so its start time says little.
+    missing from it (``None`` when GitHub couldn't be reached), ``dirty`` whether the checkout has local changes,
+    ``started`` when the bot last started (only for a checkout: an image's commit is the one it runs).
     """
     if commit is None:
         return f"❔ {label(name)}: couldn't read its git checkout"
@@ -228,12 +227,7 @@ def format_version_line(  # ruff: ignore[too-many-arguments]
         notes.append(f"⚠️ {behind} commit(s) behind GitHub")
     if dirty:
         notes.append("✏️ has local changes")
-    if revision is not None:
-        if not revision:
-            notes.append("❔ its image has no commit label")
-        elif not revision.startswith(short_hash):
-            notes.append(f"⚠️ its container runs `{revision[:7]}`, an image of another commit")
-    elif started is not None and started < int(committed):
+    if started is not None and started < int(committed):
         notes.append("⚠️ started before this commit, so it runs an older version")
     mark = "✅" if not notes else "⚠️" if any(note.startswith("⚠️") for note in notes) else "❔"
     line = f"{mark} {label(name)} `{short_hash}` {subject[:70]} (<t:{committed}:R>)"
@@ -487,8 +481,53 @@ def save_alerts_webhook_url(url: str) -> None:
     ALERTS_WEBHOOK_URL_FILE.chmod(0o600)
 
 
-async def version_line(name: str, folder: Path, state: bots.BotState | None) -> str:
-    """Build the /versions line of a bot from its git checkout, fetching GitHub's ``main`` first."""
+def container_version_line(name: str, revision: str | None, comparison: dict[str, Any] | None) -> str:
+    """One line of /versions for a container: the commit its image was built from, and whether ``main`` has newer.
+
+    ``revision`` is the image's commit label (``""`` without one, ``None`` when Docker couldn't be asked),
+    ``comparison`` GitHub's answer to ``compare/<revision>...main`` (``None`` when GitHub couldn't be reached).
+    """
+    if revision is None:
+        return f"❔ {label(name)}: couldn't inspect its container"
+    if not revision:
+        return f"❔ {label(name)}: its image has no commit label"
+    if comparison is None:
+        return f"❔ {label(name)} `{revision[:7]}`\n-# ❔ couldn't reach GitHub"
+    commit = comparison["base_commit"]["commit"]
+    committed = int(dt.datetime.fromisoformat(commit["committer"]["date"]).timestamp())
+    subject = commit["message"].partition("\n")[0]
+    return format_version_line(name, commit=f"{revision[:7]}\0{committed}\0{subject}", behind=str(comparison["ahead_by"]))
+
+
+async def compare_with_main(repo: str, revision: str) -> dict[str, Any] | None:
+    """GitHub's comparison of ``revision`` with ``main`` of the public repository ``Aluerie/<repo>``, or ``None``.
+
+    No token: 60 requests an hour, plenty for /versions.
+    """
+    url = f"https://api.github.com/repos/Aluerie/{repo}/compare/{revision}...main"
+    try:
+        async with (
+            aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=10)) as session,
+            # an error status raises `aiohttp.ClientResponseError`, a `ClientError`
+            session.get(url, headers={"Accept": "application/vnd.github+json"}, raise_for_status=True) as response,
+        ):
+            return await response.json()
+    except TimeoutError, aiohttp.ClientError:
+        log.warning("Couldn't get %s", url, exc_info=True)
+        return None
+
+
+async def version_line(name: str, service: const.Service, state: bots.BotState | None) -> str:
+    """Build the /versions line of a bot.
+
+    A container: from its image's commit label, compared with GitHub's ``main`` (its folder on the VPS has no
+    checkout). A systemd service: from its git checkout, fetching GitHub's ``main`` first.
+    """
+    if service.kind == "container":
+        revision = state.revision if state else None
+        comparison = await compare_with_main(service.folder, revision) if revision else None
+        return container_version_line(name, revision, comparison)
+    folder = Path.home() / service.folder
     git = ("git", "-C", str(folder))
     fetched = await output_of(*git, "fetch", "--quiet", "origin", "main")
     commit, behind, status = await asyncio.gather(
@@ -502,7 +541,6 @@ async def version_line(name: str, folder: Path, state: bots.BotState | None) -> 
         behind=behind.strip() if fetched is not None and behind is not None else None,
         dirty=bool(status and status.strip()),
         started=state.since if state else None,
-        revision=state.revision if state else None,
     )
 
 
@@ -713,7 +751,7 @@ class Services(commands.Cog):
         except RuntimeError:
             states = {}
         lines = await asyncio.gather(
-            *(version_line(name, Path.home() / service.folder, states.get(name)) for name, service in const.SERVICES.items())
+            *(version_line(name, service, states.get(name)) for name, service in const.SERVICES.items())
         )
         await interaction.followup.send("\n".join(lines))
 

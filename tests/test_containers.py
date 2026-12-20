@@ -4,7 +4,7 @@ import json
 from typing import TYPE_CHECKING, Any
 
 from ext.report import UnitSummary, summarize_container
-from ext.services import format_version_line
+from ext.services import container_version_line
 from ext.utils.bots import UP, BotState, container_state, journal_match, parse_docker_time
 from ext.utils.container_events import (
     MESSAGE_LIMIT,
@@ -225,14 +225,25 @@ def test_a_container_stopped_for_good_is_down_until_now() -> None:
 
 # --- /versions --------------------------------------------------------------------------------------------------------
 
-COMMIT = "50541fb\x001797679000\x00🐳 Run the bot in Docker on the VPS"
+
+def comparison(ahead_by: int) -> dict[str, Any]:
+    """The part of GitHub's ``compare/<revision>...main`` answer that /versions reads."""
+    commit = {"message": "🐳 Run the bot in Docker on the VPS\n\nDetails.", "committer": {"date": "2026-12-20T06:00:00Z"}}
+    return {"ahead_by": ahead_by, "base_commit": {"commit": commit}}
 
 
-def test_versions_trusts_the_image_label_over_the_start_time() -> None:
-    line = format_version_line("dota2bot", commit=COMMIT, behind="0", dirty=False, started=1, revision="50541fbabc")
-    assert line.startswith("✅")
+def test_versions_of_an_up_to_date_container() -> None:
+    line = container_version_line("dota2bot", "50541fbabc", comparison(0))
+    assert line == "✅ ⚔️ **dota2bot** `50541fb` 🐳 Run the bot in Docker on the VPS (<t:1797746400:R>)"
 
 
-def test_versions_warns_about_an_image_of_another_commit() -> None:
-    line = format_version_line("dota2bot", commit=COMMIT, behind="0", dirty=False, started=None, revision="1234567abc")
-    assert "`1234567`, an image of another commit" in line
+def test_versions_of_a_container_behind_github() -> None:
+    line = container_version_line("dota2bot", "50541fbabc", comparison(2))
+    assert line.startswith("⚠️ ⚔️ **dota2bot** `50541fb`")
+    assert line.endswith("\n-# ⚠️ 2 commit(s) behind GitHub")
+
+
+def test_versions_of_a_container_without_github_or_label() -> None:
+    assert container_version_line("dota2bot", "50541fbabc", None).endswith("`50541fb`\n-# ❔ couldn't reach GitHub")
+    assert container_version_line("dota2bot", "", None).endswith("its image has no commit label")
+    assert container_version_line("dota2bot", None, None).endswith("couldn't inspect its container")

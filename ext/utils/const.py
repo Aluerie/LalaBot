@@ -27,7 +27,11 @@ class Service(NamedTuple):
     emoji: str
     """Shown next to the service's name in command options and replies."""
     folder: str
-    """The bot's git checkout on the VPS, in the home folder."""
+    """The bot's folder on the VPS, in the home folder, named like its GitHub repository (``Aluerie/<folder>``).
+
+    A systemd service's is its git checkout; a container's holds only its compose.yml and .env (the code is in the
+    image), and its name is the compose project's.
+    """
     kind: Literal["unit", "container"] = "unit"
     """How it runs on the VPS: a systemd service, or a Docker container (set up by the compose.yml in its folder)."""
 

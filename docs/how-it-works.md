@@ -108,9 +108,8 @@ The important settings in `compose.yml`:
 | `init: true` | a tiny init process as the container's first process (PID 1), which passes signals on to the bot |
 | `stop_grace_period: 30s` | how long `docker stop` waits after `SIGTERM` before it kills the bot |
 | `network_mode: host` | no private Docker network: the bot sees the VPS's own network, so IreBot's port 4343 (where ngrok forwards to) and Dota2Bot's API on `127.0.0.1:8000` work as before, and no Docker firewall rules appear next to the VPN's |
-| `env_file: .env` + `environment:` | the secrets from the repo's `.env`; `environment:` overrides `DATABASE_URL` and sets `BOT_ENV=prod` |
+| `env_file: .env` + `environment:` | the secrets from the bot's `.env` next to `compose.yml`; `environment:` overrides `DATABASE_URL` and sets `BOT_ENV=prod` |
 | `user: "1001:1001"` + the `/var/run/postgresql` volume | the database through its Unix socket, as `ubuntu` (uid 1001): PostgreSQL's peer authentication checks that uid, so no password |
-| `./.git:/app/<Bot>/.git:ro` | the repo's history, read-only, for the commit list in the "is up" posts and AluBot's `/bot` info (`shared.gh`, pygit2) |
 | `logging: driver: journald` | the bot's output goes to the systemd journal like before: `journalctl -t alubot` |
 
 The old systemd units of the three bots are **masked** (`systemctl mask`, a link to `/dev/null`), so nothing can start a second copy next to the container: two AluBots would answer every command twice, two Dota2Bots would fight over one Steam login.
@@ -395,15 +394,15 @@ Nothing on the VPS can send anything, so the webhook alerts can't come. But ever
 Pushing to `main` in a main bot's repo runs its GitHub Actions workflow, `.github/workflows/deploy.yml`:
 
 1. **`check`**, on GitHub's machine: install the exact locked dependencies, then the linter (Ruff), the format check, the type checker (ty) and the tests (pytest, including the SQL check against a throwaway PostgreSQL); AluBot also imports every extension. A broken commit stops here.
-2. **`build`**, on GitHub's ARM machine (the VPS is ARM too, so no emulation): build the image and push it to **ghcr.io**, GitHub's image registry, as `ghcr.io/aluerie/<bot>:<commit>`. The packages are public, like the repos. Layers that didn't change come from GitHub's build cache.
-3. **`deploy`**, over SSH on the VPS: `git pull` (for `compose.yml` and `.git`), `docker pull` the new image, tag it `latest` (so `latest` on the VPS is always what's deployed), then `docker compose up -d --wait`: it replaces the container and **waits until the new one is healthy**, so a bot that crashes on startup fails the deploy. Finally it removes this bot's images that are older than a week and unused.
+2. **`build`**, on GitHub's ARM machine (the VPS is ARM too, so no emulation): build the image (its `commits.txt` lists the last 10 commits, for the bot's "is up" post and AluBot's `/bot source`: the image has no `.git`) and push it to **ghcr.io**, GitHub's image registry, as `ghcr.io/aluerie/<bot>:<commit>`. The packages are public, like the repos. Layers that didn't change come from GitHub's build cache.
+3. **`deploy`**, over SSH on the VPS: download this commit's `compose.yml` into the bot's folder (from raw.githubusercontent.com: the folder has no checkout), `docker pull` the new image, tag it `latest` (so `latest` on the VPS is always what's deployed), then `docker compose up -d --wait`: it replaces the container and **waits until the new one is healthy**, so a bot that crashes on startup fails the deploy. Finally it removes this bot's images that are older than a week and unused.
 4. A failed job = a GitHub notification on my phone.
 
 A deploy stops the old container with a `kill` first, so no crash alert. Only one deploy per repo runs at a time. The workflow also runs **weekly** (Monday morning), to pick up the Python base image's security updates. The image's timestamps come from the commit (`SOURCE_DATE_EPOCH`), so a rebuild with an unchanged base image gives the identical image, and the bot isn't restarted for nothing.
 
 **Rolling back**: ghcr.io keeps every commit's image. Pull an older tag, tag it `latest`, `docker compose up -d` (the exact commands are at the top of each `compose.yml`).
 
-**`/versions`** checks that a deploy landed: each image carries its commit as a label (`org.opencontainers.image.revision`) and as the `GIT_COMMIT` variable (which the bots' "is up" posts use), so it compares the running image's commit with the checkout and GitHub.
+**`/versions`** checks that a deploy landed: each image carries its commit as a label (`org.opencontainers.image.revision`), and LalaBot compares the running container's with GitHub's `main`.
 
 LalaBot deploys the old way (`.github/workflows/deploy.yml`): `check`, then over SSH `git pull`, `uv sync --no-dev`, `sudo systemctl daemon-reload`, `sudo systemctl restart lalabot`, which waits for `READY=1`.
 
@@ -430,9 +429,8 @@ LalaBot stops before Docker, so its history file never sees the containers' stop
 
 | Path | What |
 | --- | --- |
-| `~/AluBot`, `~/Dota2Bot`, `~/IrenesBot` | the bots' checkouts: `compose.yml`, `.env` and `.git` are used, the code runs from the image |
+| `~/AluBot`, `~/Dota2Bot`, `~/IrenesBot` | only `compose.yml` (the deploy updates it) and `.env`: the code is in the image. Not checkouts; the folder's name is the compose project's |
 | `~/LalaBot` | LalaBot's checkout, which it runs from (its own `.venv`), and the scripts |
-| `~/Shared-Bot-Utilities` | `shared`, which LalaBot doesn't use; the images get it at build time on GitHub |
 | `/etc/systemd/system/lalabot.service`, `vps-resources.{service,timer}` | symlinks to the files in `~/LalaBot` |
 | `/etc/systemd/system/{alubot,dota2bot,irebot}.service` | links to `/dev/null`: the masked old units |
 | `~/<Bot>/.env` | each bot's secrets, including its `HEALTHCHECK_URL`; LalaBot's also has the backup check's |
@@ -462,7 +460,7 @@ The `ubuntu` user can read the whole journal without `sudo` (it's in the `adm` g
 - `/status`: each bot's state, since when, how many auto-restarts, as a Components V2 layout: a row per bot with a 🔄 Restart button next to it (the same `AlertButton` as the crash alerts), in a green container when all are up and red otherwise.
 - `/tail`, `/journal`: the journal as a code block, or as a file.
 - `/grep <bot> <pattern> [since]`: search a bot's journal (`journalctl --grep`). Shows the newest matches, and attaches all of them as a file when they don't fit.
-- `/versions`: per bot, the commit its checkout is at (after `git fetch`), the commit its container's image was built from, and warnings when it's behind GitHub, has local edits, or runs another commit than the checkout (a deploy that didn't fully go through).
+- `/versions`: per bot, the commit it runs and warnings when it's behind GitHub's `main`. A container's commit is its image's label, with the title and the count of newer commits from GitHub's compare API (`compare/<commit>...main`, no token needed for public repos); LalaBot's own is its checkout's (after `git fetch`), also warning about local edits or a bot not restarted since the commit.
 - `/vps`: uptime, load, memory, disk, pending updates, reboot needed, failed systemd units, PostgreSQL clusters, and whether the last monitoring run succeeded.
 - `/reboot`: see the walkthrough above (`ConfirmReboot` view, the marker file, the `on_ready` listener).
 - `/alertwebhook`: creates LalaBot's webhook in the current channel and saves its URL to `~/LalaBot/state/alert-webhook-url` (the old one is kept as `.old`).
@@ -572,7 +570,7 @@ Each of AluBot, Dota2Bot and IreBot has the same pieces:
 The [Shared-Bot-Utilities](https://github.com/Aluerie/Shared-Bot-Utilities) repo, the `shared` package, installed from a checkout next to each bot's folder (`../Shared-Bot-Utilities`). The image build copies it in, so a change to `shared` reaches a bot with that bot's next deploy. The parts that matter here:
 
 - `runtime.py`: `is_prod` (`BOT_ENV=prod`), `notify_ready` (the health file), `watchdog_loop` (the health file's touches and the freeze thread), `run_until_sigterm`, `request_restart`.
-- `gh.py`: the commits for the "is up" posts, starting from the image's `GIT_COMMIT`: the mounted `.git` may already be at a newer commit than the one running.
+- `gh.py`: the commits for the "is up" posts, from the image's `commits.txt` (written by the Dockerfile's `commits` stage), or from the checkout's `.git` in dev.
 - `concepts/db.py`: `create_pool(…, application_name=…)`. Each bot names its database connections, so `/db` shows them per bot. Each pool keeps 2 connections open and opens up to 10.
 - `concepts/logs.py`: loguru setup. Logs go to the console only, which in Docker means the journal.
 - `concepts/error_notifications.py`: `ErrorNotificationManager`, which sends exceptions to the bot's error webhook.
@@ -595,7 +593,7 @@ For reading old notes, or for LalaBot, which still runs the left column:
 | the journal (`-u alubot`) | the `journald` log driver: `journalctl -t alubot` or `journalctl CONTAINER_NAME=alubot` |
 | systemd's messages, for `/report` | `~/LalaBot/state/container-events.jsonl`, written by the same cog |
 | `sudo systemctl restart` | `docker restart` (no sudo) |
-| `git pull` + `uv sync` + `systemctl restart` | an image built on GitHub, pulled from ghcr.io, `docker compose up --wait` |
+| a checkout, `git pull` + `uv sync` + `systemctl restart` | only `compose.yml` + `.env` on the VPS; an image built on GitHub, pulled from ghcr.io, `docker compose up --wait` |
 | `Environment=` in the unit | `environment:` in `compose.yml` |
 
 ---

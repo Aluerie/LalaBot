@@ -20,9 +20,8 @@ set by `kind` in [ext/utils/const.py](ext/utils/const.py); the commands work the
 * `/journal <service> [lines]` — the latest lines of a bot's journal, as a file.
 * `/grep <service> <pattern> [since]` — search a bot's journal, e.g. every `Traceback` of the last day;
   shows the newest matches and attaches all of them when they don't fit.
-* `/versions` — the commit each bot runs, and whether it's behind GitHub, has local changes,
-  or wasn't restarted since its last commit (a deploy that didn't fully go through);
-  for a container, whether its image was built from the checkout's commit (the image's revision label).
+* `/versions` — the commit each bot runs (a container's: its image's revision label), and whether it's behind
+  GitHub's `main`; for LalaBot also whether its checkout has local changes or it wasn't restarted since its last commit.
 * `/vps` — the VPS's health: uptime, load, memory, disk, pending updates, whether it needs a reboot,
   failed systemd units, PostgreSQL clusters and whether the monitoring checks below pass.
 * `/reboot` — reboot the VPS after a confirmation button; LalaBot says when it's back and how long it took.
