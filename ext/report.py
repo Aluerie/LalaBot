@@ -246,6 +246,10 @@ class Report(commands.Cog):
         self.bot: LalaBot = bot
 
     @override
+    def interaction_check(self, interaction: discord.Interaction, /) -> bool:
+        return interaction.user.id == const.OWNER_ID
+
+    @override
     async def cog_load(self) -> None:
         if not is_systemd_service():
             return
@@ -287,9 +291,6 @@ class Report(commands.Cog):
         days
             How many of the last days to cover. The journal goes back about two months.
         """
-        if interaction.user.id != const.OWNER_ID:
-            await interaction.response.send_message(f"{const.HU_EMOTE} Not for you.", ephemeral=True)
-            return
         if sys.platform != "linux":
             await interaction.response.send_message("🛠️ Running in dev, there's no journal of the bots to report on.")
             return

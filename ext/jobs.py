@@ -522,6 +522,10 @@ class Jobs(commands.Cog):
         """Up to when the history was checked for given-up occurrences."""
 
     @override
+    def interaction_check(self, interaction: discord.Interaction, /) -> bool:
+        return interaction.user.id == const.OWNER_ID
+
+    @override
     async def cog_load(self) -> None:
         self.bot.add_dynamic_items(JobButton)
         if is_systemd_service():
@@ -584,9 +588,6 @@ class Jobs(commands.Cog):
     @app_commands.describe(upcoming="How many of the next jobs to list per bot (5 by default).")
     async def jobs(self, interaction: discord.Interaction[LalaBot], upcoming: app_commands.Range[int, 0, 10] = 5) -> None:
         """🗓️ Show the bots' scheduled jobs (reminders, birthdays...) and the ones with problems."""
-        if interaction.user.id != const.OWNER_ID:
-            await interaction.response.send_message(f"{const.HU_EMOTE} Not for you.", ephemeral=True)
-            return
         await interaction.response.defer()
         try:
             schemas, jobs, runs = await fetch_jobs()

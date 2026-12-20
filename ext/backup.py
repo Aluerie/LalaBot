@@ -110,6 +110,10 @@ class Backup(commands.Cog):
         self.bot: LalaBot = bot
 
     @override
+    def interaction_check(self, interaction: discord.Interaction, /) -> bool:
+        return interaction.user.id == const.OWNER_ID
+
+    @override
     async def cog_load(self) -> None:
         if not is_systemd_service():
             log.info("Not running as a systemd service, so not backing up the database daily.")
@@ -162,9 +166,6 @@ class Backup(commands.Cog):
     @app_commands.default_permissions(manage_guild=True)
     async def backup(self, interaction: discord.Interaction[LalaBot]) -> None:
         """💾 Back up the database to the bot-feeds forum right now."""
-        if interaction.user.id != const.OWNER_ID:
-            await interaction.response.send_message(f"{const.HU_EMOTE} Not for you.", ephemeral=True)
-            return
         await interaction.response.defer()
         try:
             await self.send_backup()
@@ -187,9 +188,6 @@ class Backup(commands.Cog):
     @app_commands.default_permissions(manage_guild=True)
     async def db(self, interaction: discord.Interaction[LalaBot]) -> None:
         """🐘 Show the database's health: size, biggest tables, connections and the last backup."""
-        if interaction.user.id != const.OWNER_ID:
-            await interaction.response.send_message(f"{const.HU_EMOTE} Not for you.", ephemeral=True)
-            return
         await interaction.response.defer()
         try:
             database, tables, connections = await asyncio.gather(
