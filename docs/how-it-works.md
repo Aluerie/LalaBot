@@ -6,7 +6,7 @@ The bots:
 
 | Bot | Emoji | What it is | Repo folder on the VPS | Runs as |
 | --- | --- | --- | --- | --- |
-| **AluBot** | 🦢 | Discord bot (discord.py) | `~/AluBot` | `alubot.service` |
+| **AluBot** | 🦢 | Discord bot (discord.py) | `~/AluBot` | Docker container `alubot` (since 2026-12-20) |
 | **Dota2Bot** | ⚔️ | Steam / Dota 2 bot (steam.py) | `~/Dota2Bot` | Docker container `dota2bot` (since 2026-12-19, see below) |
 | **IreBot** (IrenesBot) | 💜 | Twitch bot (twitchio) | `~/IrenesBot` | Docker container `irebot` (since 2026-12-20) |
 | **LalaBot** | 🖤 | This repo: the Discord bot that looks after the other three | `~/LalaBot` | `lalabot.service` |
@@ -82,25 +82,27 @@ You can skip this section if you know systemd well.
 
 ### ⚙️ systemd, units and services
 
-**systemd** is the Linux program that starts and supervises everything on the machine. Each thing it runs is described by a **unit file** (an INI-like text file). A unit that runs a long-lived program is a **service**, e.g. `alubot.service`.
+**systemd** is the Linux program that starts and supervises everything on the machine. Each thing it runs is described by a **unit file** (an INI-like text file). A unit that runs a long-lived program is a **service**, e.g. `lalabot.service`.
+
+Since December 2026 the three main bots run in Docker instead (see [Bots in Docker containers](#-bots-in-docker-containers)), so LalaBot and the timers are the systemd units left. This section still explains systemd in full: LalaBot needs it, and the Docker setup copies its ideas.
 
 The important lines in our bots' unit files (e.g. [lalabot.service](../lalabot.service)):
 
 | Line | Meaning |
 | --- | --- |
-| `ExecStart=/home/ubuntu/AluBot/.venv/bin/python src/main.py` | the command to run. It's the venv's Python directly, not `uv run`, so the bot itself is the "main process" and systemd's signals, exit codes and notify messages concern the bot, not a wrapper. |
+| `ExecStart=/home/ubuntu/LalaBot/.venv/bin/python main.py` | the command to run. It's the venv's Python directly, not `uv run`, so the bot itself is the "main process" and systemd's signals, exit codes and notify messages concern the bot, not a wrapper. |
 | `User=ubuntu` | run as the normal user, not root |
 | `Restart=always` | whenever the process ends (crash or not), start it again… |
 | `RestartSec=10` / `30` | …after this many seconds |
 | `Type=notify` | the bot tells systemd when it's actually ready (see below) |
 | `WatchdogSec=120` | the bot must say "I'm alive" at least every 120 s (see below) |
-| `TimeoutStartSec=300` | the bot has 5 minutes to become ready after starting (LalaBot uses the default, 90 s) |
-| `ExecStopPost=/bin/sh /home/ubuntu/LalaBot/scripts/notify_failure.sh %n` | a command to run **every time** the service stops, for any reason. `%n` becomes the unit name, e.g. `alubot.service`. |
+| `TimeoutStartSec=300` | the bot has 5 minutes to become ready after starting (the main bots' units had it; LalaBot uses the default, 90 s) |
+| `ExecStopPost=/bin/sh /home/ubuntu/LalaBot/scripts/notify_failure.sh %n` | a command to run **every time** the service stops, for any reason. `%n` becomes the unit name, e.g. `lalabot.service`. |
 | `WantedBy=multi-user.target` | with `systemctl enable`, start it at boot |
 
-**Linked, not copied.** Normally unit files live in `/etc/systemd/system/`. Ours live in each repo and were installed once with `sudo systemctl link /home/ubuntu/AluBot/alubot.service`, which puts a *symlink* there. So a `git pull` updates the unit, and `sudo systemctl daemon-reload` (part of every deploy) makes systemd re-read it. Nothing has to be copied by hand.
+**Linked, not copied.** Normally unit files live in `/etc/systemd/system/`. Ours live in each repo and were installed once with `sudo systemctl link /home/ubuntu/LalaBot/lalabot.service`, which puts a *symlink* there. So a `git pull` updates the unit, and `sudo systemctl daemon-reload` (part of every deploy) makes systemd re-read it. Nothing has to be copied by hand.
 
-**The journal.** Everything a service prints (stdout/stderr) goes into systemd's log, the **journal**, together with systemd's own messages about it ("Started alubot.", "Main process exited…"). That's where all bot logs live now: there are no `.log` files anymore. Read it with `journalctl -u alubot`, or `/tail` and `/journal` in Discord. It's kept on disk (survives reboots) and capped at 4 GB, which is about two months.
+**The journal.** Everything a service prints (stdout/stderr) goes into systemd's log, the **journal**, together with systemd's own messages about it ("Started lalabot.", "Main process exited…"). That's where all bot logs live now: there are no `.log` files anymore. Read it with `journalctl -u lalabot`, or `/tail` and `/journal` in Discord. The containers log into the same journal (`journalctl -t alubot`). It's kept on disk (survives reboots) and capped at 4 GB, which is about two months.
 
 Useful commands:
 
@@ -284,6 +286,8 @@ The webhook in use was created **by LalaBot** with `/alertwebhook`. That matters
 
 ## 🎬 What happens, step by step
 
+These stories show systemd's side, from when AluBot ran as a unit; today that's only LalaBot's own unit. A bot in a container goes the same way, with `docker events` and LalaBot's watcher in place of `ExecStopPost` and the scripts (see [Bots in Docker containers](#-bots-in-docker-containers)).
+
 ### 💥 A bot crashes
 
 Say AluBot raises an unhandled exception at 12:00:00.
@@ -367,7 +371,7 @@ The stop during a deploy is clean (`SERVICE_RESULT=success`), so it doesn't aler
 
 | Path | What |
 | --- | --- |
-| `~/AluBot`, `~/Dota2Bot`, `~/IrenesBot`, `~/LalaBot` | the git checkouts the bots run from; AluBot and LalaBot run from their own `.venv`, Dota2Bot and IreBot from images built from them |
+| `~/AluBot`, `~/Dota2Bot`, `~/IrenesBot`, `~/LalaBot` | the git checkouts the bots run from; LalaBot runs from its own `.venv`, the other three from images built from them (`.git` and `compose.yml` are still used) |
 | `/etc/systemd/system/<bot>.service` | symlinks to the unit files in those repos |
 | `/etc/systemd/system/vps-resources.{service,timer}` | symlinks to the files in `~/LalaBot` |
 | `~/.config/failure-webhook-url` | the Discord webhook URL the scripts post to (secret); `.old` = the previous one |
@@ -488,9 +492,9 @@ All are plain POSIX `sh` (run with `/bin/sh`, which is `dash` on Ubuntu), run as
 
 Each of AluBot, Dota2Bot and IreBot has the same three pieces:
 
-1. **How it runs, set in its repo**: AluBot's unit file `alubot.service`, linked into systemd: `Type=notify`, `WatchdogSec=120`, `TimeoutStartSec=300`, `Restart=always`, `ExecStopPost` → LalaBot's `notify_failure.sh`. Dota2Bot and IreBot: a `compose.yml` (see [Bots in Docker containers](#-bots-in-docker-containers)).
+1. **A `compose.yml` in its repo** (see [Bots in Docker containers](#-bots-in-docker-containers)): restart policy, healthcheck, journald logging, the database socket.
 2. **`notify_ready()` (`READY=1`) + `watchdog_loop()`** from `shared/runtime.py` (see the table in the `Type=notify` section).
-3. **A healthcheck loop** pinging the bot's `HEALTHCHECK_URL` (from its `.env`) every 5 min, only in prod (`BOT_ENV=prod`, set in the unit or `compose.yml`), and only when healthy.
+3. **A healthcheck loop** pinging the bot's `HEALTHCHECK_URL` (from its `.env`) every 5 min, only in prod (`BOT_ENV=prod`, set in `compose.yml`), and only when healthy.
 
 ### 🔍 What each bot's healthcheck checks
 
@@ -516,7 +520,7 @@ LalaBot doesn't use `shared`: it's a plain discord.py bot with `logging`, so it 
 
 ## 🐳 Bots in Docker containers
 
-Dota2Bot and IreBot run as Docker containers (Docker Compose: `~/Dota2Bot/compose.yml`, `~/IrenesBot/compose.yml`) instead of systemd services; their old units are masked, so nothing can start a second copy next to the container. Each systemd piece above has a Docker counterpart:
+AluBot, Dota2Bot and IreBot run as Docker containers (Docker Compose: `compose.yml` in `~/AluBot`, `~/Dota2Bot`, `~/IrenesBot`) instead of systemd services; their old units are masked, so nothing can start a second copy next to the container. Each systemd piece above has a Docker counterpart:
 
 | systemd service | Docker container |
 | --- | --- |
@@ -601,7 +605,7 @@ Everything below follows from that.
 - **Pings only when healthy.** A process that's running but disconnected is the hardest failure to notice. Making the ping conditional turns it into a normal "pings stopped" alert.
 - **Throttling plus a recovery message.** A crash loop shouldn't flood the channel, but I still want to know how many crashes there were and when it's over.
 - **Monitoring the monitoring.** Alerts that fail silently are worse than none, so the alerting path itself pings healthchecks.io, which notifies me through a different channel.
-- **An explicit prod switch.** Running a bot in dev must not ping prod's healthchecks (that would hide an outage) or post backups. AluBot, Dota2Bot and IreBot check `BOT_ENV=prod`, which only AluBot's unit and the others' `compose.yml` set. LalaBot still uses `is_systemd_service()` (systemd sets `INVOCATION_ID` for every service).
+- **An explicit prod switch.** Running a bot in dev must not ping prod's healthchecks (that would hide an outage) or post backups. AluBot, Dota2Bot and IreBot check `BOT_ENV=prod`, which only their `compose.yml` sets. LalaBot still uses `is_systemd_service()` (systemd sets `INVOCATION_ID` for every service).
 
 ## 🕳️ What's not covered
 
@@ -609,4 +613,4 @@ Everything below follows from that.
 - **Twitch problems behind connected sockets**: IreBot's healthcheck only sees that its conduit websockets are connected. An expired token or a broken EventSub subscription can leave them connected while no events arrive, and nothing notices until a command or alert doesn't work.
 - **healthchecks.io or Discord being down**: then I don't get the alerts that go through them.
 - **Backups only live in Discord.** There's no second copy elsewhere.
-- **Docker.** The bots are moving to Docker one at a time; Dota2Bot and IreBot already have (see the section below). Most of this page still describes the systemd services. AluBot is prepared for it: `BOT_ENV`, the freeze thread, the health file and the clean `SIGTERM` stop all work in a container.
+- **Docker.** AluBot, Dota2Bot and IreBot run in Docker since December 2026 (see the section below); LalaBot and the timers stay on systemd, as the layer that watches the containers. Parts of this page still describe the systemd side in full, because LalaBot uses it.

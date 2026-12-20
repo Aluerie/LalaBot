@@ -29,7 +29,7 @@ class Service(NamedTuple):
 
 # The bots on the VPS, by their systemd unit or Docker container name.
 SERVICES: dict[str, Service] = {
-    "alubot": Service("🦢", "AluBot"),
+    "alubot": Service("🦢", "AluBot", "container"),
     "dota2bot": Service("⚔️", "Dota2Bot", "container"),
     "irebot": Service("💜", "IrenesBot", "container"),
     "lalabot": Service("🖤", "LalaBot"),

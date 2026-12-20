@@ -74,6 +74,8 @@ class LalaBot(commands.Bot):
             guilds=True,
             messages=True,
         )
+        # LalaBot never joins voice channels: no "voice will NOT be supported" warnings on every start
+        discord.VoiceClient.warn_nacl = False
         super().__init__(
             command_prefix=commands.when_mentioned,
             help_command=None,

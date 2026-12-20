@@ -8,7 +8,7 @@ so I can manage them from Discord, e.g. restart one from my phone when it is bro
 
 All of them are owner-only.
 
-Each bot runs either as a systemd service (AluBot, LalaBot) or as a Docker container (Dota2Bot, IreBot),
+Each bot runs either as a systemd service (LalaBot) or as a Docker container (AluBot, Dota2Bot, IreBot),
 set by `kind` in [ext/utils/const.py](ext/utils/const.py); the commands work the same for both.
 
 * `/restart <service>`, `/start <service>`, `/stop <service>` — run `sudo systemctl` on a bot's service,

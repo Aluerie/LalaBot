@@ -21,7 +21,7 @@ inspect() { docker inspect --type=container -f "$2" "$1" 2>/dev/null; }
 for entry in \
     "lalabot unit LalaBot .env ^HEALTHCHECK_URL=." \
     "irebot container IrenesBot .env ^HEALTHCHECK_URL=." \
-    "alubot unit AluBot .env ^HEALTHCHECK_URL=." \
+    "alubot container AluBot .env ^HEALTHCHECK_URL=." \
     "dota2bot container Dota2Bot .env ^HEALTHCHECK_URL=."; do
     set -- $entry
     name=$1 kind=$2 repo=/home/ubuntu/$3 config=/home/ubuntu/$3/$4 pattern=$5
