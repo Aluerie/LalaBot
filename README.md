@@ -37,12 +37,13 @@ set by `kind` in [ext/utils/const.py](ext/utils/const.py); the commands work the
 * `/backup` — back up the VPS PostgreSQL database right now.
   It also happens on its own every day at 18:05 UTC.
 
-## 🗂️ Bot-stuff forum
+## 🗂️ Bot-feeds forum
 
-Whatever LalaBot posts on its own (e.g. database backups) goes to a forum channel,
+Whatever LalaBot posts on its own (database backups, the weekly report) goes to a forum channel,
 one post per feature, so features don't need a channel each.
 Each post is created by hand, and its thread ID goes into [ext/utils/const.py](ext/utils/const.py).
-LalaBot needs these permissions in the forum: View Channel, Send Messages in Posts and Attach Files.
+LalaBot needs these permissions in the forum: View Channel, Send Messages in Posts, Attach Files
+and Read Message History (`/db` looks up the last backup).
 
 ## ⚙️ Config
 
@@ -53,7 +54,7 @@ Copy [.env.example](.env.example) to `.env` (git-ignored) and fill in the values
 The full explanation, with every notification, step-by-step walkthroughs and every file, is in
 [docs/how-it-works.md](docs/how-it-works.md).
 
-LalaBot doesn't watch the other bots anymore; monitoring lives outside of any bot:
+A bot can't report its own crash, so the monitoring lives outside the bots it watches:
 
 * **healthchecks.io** — every bot (AluBot, IreBot, Dota2Bot, LalaBot) pings its own check every few minutes while it's healthy.
   When pings stop (bot down, stuck, disconnected, or the whole VPS down), healthchecks.io notifies me.

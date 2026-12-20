@@ -66,7 +66,7 @@ Which migrations a schema has, on prod:
 What the runner did at the last start of a bot:
 
 ```powershell
-ssh vps "journalctl -u irebot --since today --no-pager | grep Migrations"
+ssh vps "journalctl -t irebot --since today --no-pager | grep Migrations"
 ```
 
 Try a new migration in dev before pushing: start the bot on the dev machine (`make run` in its repo). It applies the file to the dev database at startup, and stops with the error if the file fails.

@@ -80,7 +80,7 @@ There are four layers, each catching what the others can't:
 | No backup happened at all (LalaBot down at 18:05) | healthchecks.io: no backup ping for 1 day + 5 h | healthchecks.io alert | ❌ |
 | A deploy fails (lint, tests, the build, or the bot won't get healthy) | GitHub Actions | GitHub mobile push notification | ❌ |
 | A bot logs an exception but keeps running | the bot's own error webhook (shared `ErrorNotificationManager`) | message in #🦄errors | — |
-| LalaBot logs an error but keeps running (a failing loop, a broken command) | LalaBot's `ErrorAlertHandler` → the alerts webhook | ⚠️ in #🦄errors with the traceback, the same error at most once an hour | — |
+| LalaBot logs an error but keeps running (a failing loop, a broken command) | LalaBot's `ErrorAlertSink` → the alerts webhook | ⚠️ in #🦄errors with the traceback, the same error at most once an hour | — |
 
 ---
 
@@ -459,7 +459,7 @@ The `ubuntu` user can read the whole journal without `sudo` (it's in the `adm` g
 
 ### 🐍 The bot
 
-**[main.py](../main.py)**: creates the bot and loads the extensions, under `run_until_sigterm`. In `setup_hook` it sends `READY=1`, starts `watchdog_loop()`, and in prod attaches `ErrorAlertHandler` to the root logger. Extensions are loaded without `try/except` on purpose: a broken extension crashes LalaBot, so the crash alert fires, instead of LalaBot running and pinging healthchecks.io without its commands.
+**[main.py](../main.py)**: creates the bot and loads the extensions, under `run_until_sigterm`. In `setup_hook` it sends `READY=1`, starts `watchdog_loop()`, and in prod adds `ErrorAlertSink` to loguru, which posts every ERROR record to #🦄errors. Extensions are loaded without `try/except` on purpose: a broken extension crashes LalaBot, so the crash alert fires, instead of LalaBot running and pinging healthchecks.io without its commands.
 
 **[ext/containers.py](../ext/containers.py)**: the container watcher (prod only). Follows `docker events` for the bots' containers, records every event in the history file, posts 💥 crash alerts (throttled, with the buttons) and "✅ back up" after 5 healthy minutes. On start it replays the history (so a stop that began before its restart isn't taken for a crash) and catches up with `docker events --since`. The 30-minute throttle lives in memory, so it starts over after LalaBot's restart.
 
