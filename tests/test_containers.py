@@ -196,7 +196,7 @@ def test_an_exited_container_is_failed_only_after_an_error() -> None:
 
 def test_journal_match() -> None:
     assert journal_match("dota2bot") == "CONTAINER_NAME=dota2bot"
-    assert journal_match("alubot") == "--unit=alubot"
+    assert journal_match("lalabot") == "--unit=lalabot"
 
 
 # --- report -----------------------------------------------------------------------------------------------------------
