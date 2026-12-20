@@ -152,13 +152,13 @@ def test_status_says_when_healthchecks_io_is_unreachable() -> None:
 
 
 def test_slow_query_lines() -> None:
-    assert slow_query_lines([]) == ["⏱️ No query running or transaction open for over a minute"]
+    assert slow_query_lines([]) == ["⏱️ Over a minute: no query or transaction"]
     lines = slow_query_lines([["alubot", "idle in transaction", "185", "select `x` from y"]])
     assert lines[1] == "- alubot idle in transaction for 3 min: `select 'x' from y`"
 
 
 def test_vacuum_lines() -> None:
-    assert vacuum_lines([]) == ["🧹 No table waits for a vacuum"]
+    assert vacuum_lines([]) == ["🧹 Vacuum backlog: none"]
     lines = vacuum_lines([["alubot.reminders", "12345", "40000", ""], ["irenesbot.tokens", "1500", "10", "1797760800"]])
     assert lines[1:] == [
         "- `alubot.reminders` 12,345 dead rows to 40,000 live, never vacuumed",

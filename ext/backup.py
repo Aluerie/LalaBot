@@ -109,8 +109,8 @@ limit 3
 def slow_query_lines(rows: list[list[str]]) -> list[str]:
     """Lines of /db about long queries and open transactions (``SLOW_QUERY`` rows)."""
     if not rows:
-        return ["⏱️ No query running or transaction open for over a minute"]
-    lines = ["⚠️ Running or open for over a minute:"]
+        return ["⏱️ Over a minute: no query or transaction"]
+    lines = ["⚠️ Over a minute:"]
     for client, state, seconds, query in rows:
         code = query.replace("`", "'")  # a backtick would end the inline code
         lines.append(f"- {client} {state} for {int(seconds) // 60} min: `{code}`")
@@ -120,8 +120,8 @@ def slow_query_lines(rows: list[list[str]]) -> list[str]:
 def vacuum_lines(rows: list[list[str]]) -> list[str]:
     """Lines of /db about tables waiting for a vacuum (``VACUUM_QUERY`` rows)."""
     if not rows:
-        return ["🧹 No table waits for a vacuum"]
-    lines = ["🧹 Waiting for a vacuum:"]
+        return ["🧹 Vacuum backlog: none"]
+    lines = ["🧹 Vacuum backlog:"]
     for table, dead, live, vacuumed in rows:
         when = f"vacuumed <t:{vacuumed}:R>" if vacuumed else "never vacuumed"
         lines.append(f"- `{table}` {int(dead):,} dead rows to {int(live):,} live, {when}")
@@ -228,7 +228,8 @@ class Backup(commands.Cog):
         async for message in thread.history(limit=20):
             if message.attachments:
                 size = message.attachments[0].size / 1024**2
-                return f"💾 Last backup: {size:.1f} MB, <t:{int(message.created_at.timestamp())}:R> · {message.jump_url}"
+                when = f"<t:{int(message.created_at.timestamp())}:R>"
+                return f"💾 Last backup: {size:.1f} MB, {when} · [open]({message.jump_url})"
         return f"⚠️ No backup among the last 20 messages of <#{const.DATABASE_BACKUP_THREAD_ID}>"
 
     @app_commands.command()
@@ -250,13 +251,16 @@ class Backup(commands.Cog):
         connections_mark = "⚠️" if int(total) * 100 >= int(maximum) * 80 else "🔌"
         lines = [
             # `server_version` is like "19.0 (Ubuntu 19.0-2.pgdg22.04+1)"
-            f"🐘 **`{const.DATABASE_NAME}`**: {size}, PostgreSQL {version.split()[0]} running since <t:{started}:R>",
-            f"{connections_mark} Connections: {total} of max {maximum}, {active} active ({per_client})",
-            "📦 Biggest tables:",
-            *(f"- `{name}` {table_size}, {int(rows):,} rows" for name, table_size, rows in tables),
+            f"🐘 **`{const.DATABASE_NAME}`** · {size} · PostgreSQL {version.split()[0]} · up since <t:{started}:R>",
+            # The health checks first, one line each; the per-client breakdown as subtext under its total.
+            f"{connections_mark} Connections: {total} of {maximum}, {active} active",
+            f"-# {per_client}",
             *slow_query_lines(slow),
             *vacuum_lines(vacuum),
             await self.last_backup_line(),
+            # Then the reference list, so it doesn't split the checks.
+            "📦 Biggest tables:",
+            *(f"- `{name}` {table_size}, {int(rows):,} rows" for name, table_size, rows in tables),
         ]
         await interaction.followup.send("\n".join(lines))
 
