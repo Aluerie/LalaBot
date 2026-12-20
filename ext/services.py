@@ -25,7 +25,7 @@ from discord.ext import commands
 
 from settings import env
 
-from .utils import apt, bots, cards, const, shell
+from .utils import apt, bots, cards, const, shell, vpn
 from .utils.alerts import ALERTS_WEBHOOK_URL_FILE
 from .utils.healthchecks import Check, fetch_checks
 from .utils.logs import prefixed_logger
@@ -190,7 +190,7 @@ async def fetch_tunnels() -> dict[str, Any] | None:
 
 async def vps_sections() -> list[list[str]]:  # ruff: ignore[too-many-locals]
     """Collect /vps's sections: uptime, load, memory, disk; each bot's use and Docker's disk; then the system's
-    updates, reboot, failed units, databases, ngrok and monitoring.
+    updates, reboot, failed units, databases, ngrok, the VPN and monitoring.
     """
     server = ["## 🖥️ VPS", *resource_lines()]
 
@@ -201,6 +201,8 @@ async def vps_sections() -> list[list[str]]:  # ruff: ignore[too-many-locals]
         )
     except shell.SHELL_ERRORS:
         services = {}
+    # a task of its own: `asyncio.gather` keeps the types of at most six
+    vpn_task = asyncio.create_task(vpn.vpn_lines())
     upgradable, failed_units, clusters, stats, system_df, tunnels = await asyncio.gather(
         output_of("apt", "list", "--upgradable"),
         output_of("systemctl", "--failed", "--plain", "--no-legend"),
@@ -236,6 +238,7 @@ async def vps_sections() -> list[list[str]]:  # ruff: ignore[too-many-locals]
         lines.append(f"{emoji} PostgreSQL {version} `{name}` on port {port}: {status}")
 
     lines.append(tunnel_line(tunnels))
+    lines.extend(await vpn_task)
 
     props = services.get(MONITORING_SERVICE, {})
     result = props.get("Result", "?")
@@ -888,7 +891,7 @@ class Services(commands.Cog):
     @app_commands.command()
     @app_commands.default_permissions(manage_guild=True)
     async def vps(self, interaction: discord.Interaction[LalaBot]) -> None:
-        """🖥️ Show the VPS's health: load, RAM, disk, each bot's use, updates, databases, ngrok, monitoring."""
+        """🖥️ Show the VPS's health: load, RAM, disk, bots' use, updates, databases, ngrok, VPN, monitoring."""
         if sys.platform != "linux":
             await interaction.response.send_message("🛠️ Running in dev, there's no VPS to check.")
             return

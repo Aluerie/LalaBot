@@ -15,6 +15,7 @@ from ext.backup import DatabaseStats, db_view, slow_query_lines, vacuum_lines
 from ext.cleanup import prune_command, reclaimed
 from ext.report import UnitSummary, report_view
 from ext.services import docker_disk_line, status_view, tunnel_line, usage_lines
+from ext.utils import vpn
 from ext.utils.apt import manual_updates_line, parse_upgradable, updates_lines
 from ext.utils.bots import BotState
 from ext.utils.cards import health_colour
@@ -298,3 +299,36 @@ def test_report_turns_orange_after_a_crash() -> None:
     assert texts[1] == "🦢 **alubot** 100% up · 1 start"
     assert colour == discord.Colour.green()
     assert asyncio.run(build(1))[1] == discord.Colour.orange()
+
+
+DOCKERFILE = """FROM golang:1.27-alpine3.24 AS build
+ARG AWG_GO_VERSION=v3.1.20260828
+ARG AWG_TOOLS_VERSION=v3.1.20260812
+"""
+LS_REMOTE = """b5928efb\trefs/tags/v3.1.20260828
+08fe3d33\trefs/tags/v3.1.20261116
+08fe3d34\trefs/tags/v3.1.20261116^{}
+1b86b2ae\trefs/tags/v3.1.9
+2c3d4e5f\trefs/tags/nightly
+"""
+
+
+def test_vpn_versions() -> None:
+    pinned = vpn.pinned_versions(DOCKERFILE)
+    assert pinned == {"amneziawg-go": "v3.1.20260828", "amneziawg-tools": "v3.1.20260812"}
+    assert vpn.newest_tag(LS_REMOTE) == "v3.1.20261116"
+    assert vpn.newest_tag("") is None
+
+    newest = {"amneziawg-go": "v3.1.20261116", "amneziawg-tools": "v3.1.20260812"}
+    assert vpn.versions_line(pinned, newest) == (
+        "⬆️ AmneziaWG update(s) for `~/amneziawg/Dockerfile`: `amneziawg-go` v3.1.20260828 → v3.1.20261116"
+    )
+    assert vpn.versions_line(pinned, {**newest, "amneziawg-go": "v3.1.20260828"}).startswith("✅ AmneziaWG: the newest")
+    assert vpn.versions_line(pinned, {**newest, "amneziawg-go": None}).startswith("❔ AmneziaWG: GitHub didn't answer")
+    assert vpn.versions_line({}, {}).startswith("❔")
+
+
+def test_vpn_built_line() -> None:
+    line = vpn.built_line("2026-12-20T11:33:19.508061421Z\n")
+    assert line == "🛡️ VPN image built <t:1797766399:R>, rebuilt on the 1st of every month"
+    assert vpn.built_line(None).startswith("❔")

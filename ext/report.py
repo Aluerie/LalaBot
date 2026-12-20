@@ -1,7 +1,7 @@
 # Copyright (C) 2020-present, Irene Adler 💜 (@Aluerie).
 # Licensed under MPL-2.0, see the LICENSE file for details.
-"""`/report` and the weekly report: every bot's uptime, crashes and restarts, the VPS's reboots and the updates
-waiting for a manual ``sudo apt upgrade``.
+"""`/report` and the weekly report: every bot's uptime, crashes and restarts, the VPS's reboots, the updates
+waiting for a manual ``sudo apt upgrade`` and AmneziaWG's new versions.
 
 systemd services are summed up from systemd's own messages in the journal,
 containers from the events LalaBot records for them (`ext.utils.container_events`).
@@ -23,7 +23,7 @@ import discord
 from discord import app_commands
 from discord.ext import commands, tasks
 
-from .utils import apt, bots, cards, const, shell
+from .utils import apt, bots, cards, const, shell, vpn
 from .utils.container_events import ContainerEvent, read_history
 from .utils.forum import get_thread
 from .utils.logs import prefixed_logger
@@ -206,7 +206,7 @@ async def build_report(days: int) -> discord.ui.LayoutView:
     """Build the report of the last ``days`` days: every bot's uptime, crashes and restarts, and the VPS's reboots.
 
     It ends with the updates unattended-upgrades doesn't install (Docker, ngrok, Ubuntu's non-security ones), so the
-    weekly post is the reminder to run ``sudo apt upgrade``.
+    weekly post is the reminder to run ``sudo apt upgrade``, and with AmneziaWG's new versions, a manual Dockerfile edit.
 
     The systemd services' come from systemd's messages in the journal, the containers' from LalaBot's own history
     of their events (`ext.containers`).
@@ -243,7 +243,7 @@ async def build_report(days: int) -> discord.ui.LayoutView:
             summaries[name] = summarize_container(container_events[name], since=since, now=now, up_now=up_now)
         else:
             summaries[name] = summarize_unit(events[name], since=since, now=now, up_now=up_now)
-    vps = [f"🔁 VPS reboots: {count_boots(boots, since=since)}", await updates_line()]
+    vps = [f"🔁 VPS reboots: {count_boots(boots, since=since)}", await updates_line(), await vpn.check_versions()]
     return report_view(summaries, vps, since=since, now=now)
 
 

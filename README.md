@@ -24,8 +24,8 @@ set by `kind` in [ext/utils/const.py](ext/utils/const.py); the commands work the
 * `/versions` — the commit each bot runs (a container's: its image's revision label), and whether it's behind
   GitHub's `main`; for LalaBot also whether its checkout has local changes or it wasn't restarted since its last commit.
 * `/vps` — the VPS's health: uptime, load, memory, disk, each bot's RAM and CPU, the disk space of Docker's images,
-  pending updates (the security ones and, by name, the ones waiting for `sudo apt upgrade`), whether it needs a reboot, failed systemd units, PostgreSQL clusters, the ngrok tunnel
-  and whether the monitoring checks below pass.
+  pending updates (the security ones and, by name, the ones waiting for `sudo apt upgrade`), whether it needs a reboot, failed systemd units, PostgreSQL clusters, the ngrok tunnel,
+  when the VPN's image was built and whether AmneziaWG has a newer version, and whether the monitoring checks below pass.
 * `/reboot` — reboot the VPS after a confirmation button; LalaBot says when it's back and how long it took.
 * `/report [days]` — every bot's uptime, crashes and restarts, and the VPS's reboots, over the last days (7 by default),
   and the updates waiting for `sudo apt upgrade`.
@@ -100,7 +100,8 @@ A bot can't report its own crash, so the monitoring lives outside the bots it wa
 * **Housekeeping** — every night at 03:00 UTC LalaBot removes the bots' images no container uses
   that are older than a day ([ext/cleanup.py](ext/cleanup.py)); ghcr.io keeps the last 10 for a rollback.
   On the 1st of every month it also rebuilds the VPN's image (built on the VPS, so nothing else updates it) on the newest
-  Alpine and Go, and goes back to the old image if the VPN doesn't come up. Dependabot opens a monthly pull request
+  Alpine and Go, and goes back to the old image if the VPN doesn't come up. AmneziaWG's own versions are pinned in
+  `~/amneziawg/Dockerfile`: `/vps` and the weekly report say when GitHub has a newer tag. Dependabot opens a monthly pull request
   with LalaBot's package and GitHub Actions updates.
 * **LalaBot's Discord status** — every minute LalaBot checks the bots (itself included) and shows the result
   in its status: 🟢 online "All 4 bots up", 🟡 idle while one is (re)starting, 🔴 Do Not Disturb when one is down.

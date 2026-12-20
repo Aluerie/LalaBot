@@ -20,7 +20,7 @@ from typing import TYPE_CHECKING, override
 
 from discord.ext import commands, tasks
 
-from .utils import const, shell
+from .utils import const, shell, vpn
 from .utils.bots import SOURCE_LABEL
 from .utils.logs import prefixed_logger
 from .utils.systemd import is_systemd_service
@@ -66,7 +66,7 @@ def reclaimed(output: str) -> str:
 
 # The VPN: its compose project (built on the VPS, see the module's docstring), image, container and interface.
 VPN_COMPOSE_FILE = "/home/ubuntu/amneziawg/compose.yaml"
-VPN_IMAGE = "amneziawg:local"
+VPN_IMAGE = vpn.IMAGE
 # The image before the last rebuild, kept for a manual rollback: `docker tag amneziawg:previous amneziawg:local`, then
 # `docker compose up -d` in ~/amneziawg.
 VPN_PREVIOUS_IMAGE = "amneziawg:previous"
