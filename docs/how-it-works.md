@@ -533,7 +533,7 @@ How `ext/containers.py` tells a crash from a stop: `docker stop`, `docker restar
 
 `/versions` reads a container's commit from its image's `org.opencontainers.image.revision` label (the deploy passes `GIT_COMMIT`), since the start time says little: the container is recreated only when the image changes.
 
-The deploy (`.github/workflows/deploy.yml` in each bot's repo) pulls, builds the image on the VPS (holding the Shared-Bot-Utilities lock, because the image copies that checkout), runs `docker compose up -d --wait` and prunes old images and week-old build cache. It also runs weekly, so the image gets the base image's security updates.
+The deploy (`.github/workflows/deploy.yml` in each bot's repo) builds the image on GitHub's ARM runner and pushes it to ghcr.io (`ghcr.io/aluerie/<bot>`, public like the repos, tagged with the commit). The VPS then pulls it, tags it `latest` (so `latest` on the VPS is always what's deployed), runs `docker compose up -d --wait`, and removes images older than a week that no container uses. Rolling back is pulling an older commit's tag (see the top of each bot's `compose.yml`). It also runs weekly, so the image gets the base image's security updates. The image's timestamps come from the commit (`SOURCE_DATE_EPOCH`), so a rebuild with an unchanged base image is the identical image and the bot isn't restarted. The image also carries the commit as `GIT_COMMIT` for the bot itself, and `PYTHONFAULTHANDLER=1`, so a crash inside a C extension leaves a traceback in the log.
 
 ---
 
