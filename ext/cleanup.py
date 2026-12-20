@@ -91,7 +91,7 @@ async def image_id(image: str) -> str | None:
 
 async def vpn_is_up() -> bool:
     """Whether the VPN container runs and its interface listens (``awg show`` fails when the interface is missing)."""
-    returncode, output = await shell.run("docker", "exec", VPN_CONTAINER, "awg", "show", VPN_INTERFACE, "listening-port")
+    returncode, output = await shell.run("docker", "exec", VPN_CONTAINER, "awg", "show", VPN_INTERFACE, "listen-port")
     return returncode == 0 and output.strip().isdigit()
 
 
