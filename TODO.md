@@ -69,6 +69,15 @@ service I can actually register at, or one I already have: Oracle Object Storage
 easiest, though it doesn't survive losing the Oracle account. The upload could be a gzipped `rclone copyto` after each
 backup, keeping ~30 days.
 
+## 🗜️ Gzip the database backups before they reach the upload limit (later)
+
+The daily backup is a plain `.sql` dump: ~1.2 MB in November 2026, and Discord takes up to 20 MB per file from the bots.
+Plain SQL compresses about 5×, so once a dump nears ~15 MB (`/db` shows the last backup's size), post it gzipped:
+
+* Write `alubot.sql.gz` (`pg_dump ... | gzip`, or gzip the file in Python after `pg_dump`).
+* `check_dump()` looks for the "dump complete" line at the end of the file: read it through `gzip.open` then.
+* Restoring becomes `gunzip -c alubot.sql.gz | psql ...`: update [docs/database-commands.md](docs/database-commands.md).
+
 ## 📊 Scheduled jobs in the weekly report (maybe)
 
 The bots now keep a history of their scheduled jobs' runs (`<schema>.scheduled_job_runs`, 90 days), and `/jobs` already
