@@ -21,7 +21,7 @@ from discord import app_commands
 from discord.ext import commands, tasks
 
 from .utils import const
-from .utils.alerts import JOBS, send_alert
+from .utils.alerts import JOBS, MESSAGE_LIMIT, discord_length, send_alert
 from .utils.logs import prefixed_logger
 from .utils.postgres import psql
 from .utils.shell import SHELL_ERRORS
@@ -313,10 +313,12 @@ def problems(jobs: Iterable[JobRow], now: int) -> list[Problem]:
 
 
 def fit(text: str, limit: int) -> str:
-    """Cut text to the limit, at a line break when there is one."""
-    if len(text) <= limit:
+    """Cut text to the limit, at a line break when there is one; measured like Discord does (an emoji counts twice)."""
+    if discord_length(text) <= limit:
         return text
     cut = text[: limit - 2]
+    while discord_length(cut) > limit - 2:
+        cut = cut[:-1]
     return cut[: cut.rfind("\n")] + "\n…" if "\n" in cut else cut + "…"
 
 
@@ -554,8 +556,6 @@ class Jobs(commands.Cog):
         schemas, jobs, _ = await fetch_jobs()
         current = [problem for problem in problems(jobs, now) if problem.is_alert_worthy]
         new = [problem for problem in current if problem.key not in self.alerted]
-        # forget the solved ones, so a problem that comes back is reported again
-        self.alerted = {problem.key for problem in current}
 
         lines = [f"- {problem.text}" for problem in new]
         existing = {(job.schema, job.id) for job in jobs}
@@ -563,18 +563,21 @@ class Jobs(commands.Cog):
             for schema, job_id, kind, attempt, error in await psql(gave_up_query(run_schemas, self.checked_at)):
                 if (schema, int(job_id)) not in existing:  # repeating ones are among the problems above already
                     lines.append(f"- ❌ **{schema}** `#{job_id}` {kind}: given up on after {attempt} tries: `{error}`")
+
+        if lines and schemas:
+            view = discord.ui.View(timeout=None)
+            actionable = [(problem, problem.action) for problem in new if problem.action is not None]
+            for problem, action in actionable[:MAX_ALERT_BUTTONS]:
+                view.add_item(JobButton(action, problem.job.schema, problem.job.id, label=f"#{problem.job.id}"))
+            content = fit("🗓️ **Scheduled job problems** (more in /jobs)\n" + "\n".join(lines), MESSAGE_LIMIT)
+            # If this raises, nothing below runs, so the next check reports the same problems again instead of losing them.
+            await send_alert(self.bot, JOBS, content, view)
+            log.info("Posted {} scheduled job problem(s): {}", len(lines), "; ".join(lines)[:500])
+
+        # forget the solved ones, so a problem that comes back is reported again
+        self.alerted = {problem.key for problem in current}
         self.checked_at = now
         save_alert_state(self.checked_at, self.alerted)
-        if not lines or not schemas:
-            return
-
-        view = discord.ui.View(timeout=None)
-        actionable = [(problem, problem.action) for problem in new if problem.action is not None]
-        for problem, action in actionable[:MAX_ALERT_BUTTONS]:
-            view.add_item(JobButton(action, problem.job.schema, problem.job.id, label=f"#{problem.job.id}"))
-        content = fit("🗓️ **Scheduled job problems** (more in /jobs)\n" + "\n".join(lines), 2000)
-        await send_alert(self.bot, JOBS, content, view)
-        log.info("Posted {} scheduled job problem(s): {}", len(lines), "; ".join(lines)[:500])
 
     @app_commands.command()
     @app_commands.default_permissions(manage_guild=True)

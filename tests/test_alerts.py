@@ -8,7 +8,7 @@ from typing import TYPE_CHECKING, cast
 
 from loguru import logger
 
-from ext.utils.alerts import AVATARS_URL, MESSAGE_LIMIT, SENDERS, ErrorAlertSink, format_error
+from ext.utils.alerts import AVATARS_URL, MESSAGE_LIMIT, SENDERS, ErrorAlertSink, discord_length, format_error
 
 if TYPE_CHECKING:
     from discord.ext import commands
@@ -61,9 +61,16 @@ def test_with_traceback() -> None:
 
 def test_long_traceback_keeps_the_end() -> None:
     text = format_error(record(exc=ValueError("x" * 5000 + " the end")))
-    assert len(text) <= MESSAGE_LIMIT
+    assert discord_length(text) <= MESSAGE_LIMIT
     assert text.endswith(" the end\n```")
     assert "```py\n…" in text
+
+
+def test_emojis_count_twice_when_cutting_a_traceback() -> None:
+    # every LalaBot log message starts with its module's emoji, and tracebacks may hold more
+    text = format_error(record("💾 Daily database backup failed", exc=ValueError("🐛" * 3000 + " the end")))
+    assert discord_length(text) <= MESSAGE_LIMIT
+    assert text.endswith(" the end\n```")
 
 
 def test_backticks_in_the_traceback_dont_close_the_block() -> None:

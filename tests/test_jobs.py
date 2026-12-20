@@ -22,6 +22,7 @@ from ext.jobs import (
     runs_summary_query,
     save_alert_state,
 )
+from ext.utils.alerts import discord_length
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -148,6 +149,7 @@ def test_fit() -> None:
     assert fit("short", 100) == "short"
     assert fit("line one\nline two\nline three", 20) == "line one\nline two\n…"
     assert fit("x" * 50, 10) == "x" * 8 + "…"
+    assert discord_length(fit("🔁 retrying\n" * 50, 100)) <= 100  # an emoji counts twice
 
 
 def test_alerts_skip_a_first_failure() -> None:

@@ -26,6 +26,12 @@ ALERTS_WEBHOOK_URL_FILE = STATE_DIR / "alert-webhook-url"
 
 MESSAGE_LIMIT = 2000
 
+
+def discord_length(text: str) -> int:
+    """Discord counts a message's length in UTF-16 code units, so an emoji counts twice."""
+    return len(text.encode("utf-16-le")) // 2
+
+
 # The repo is public, so Discord can load the avatars straight from GitHub. Discord caches an avatar by its URL:
 # a redrawn image (`make avatars`) needs a new file name to show up.
 AVATARS_URL = "https://raw.githubusercontent.com/Aluerie/LalaBot/main/assets/avatars/"
@@ -87,9 +93,13 @@ def format_error(record: Record) -> str:
     # zero-width space, so a ``` in the traceback doesn't close the code block
     lines = traceback.format_exception(exception.type, exception.value, exception.traceback)
     tb = "".join(lines).rstrip().replace("```", "`\u200b``")
-    room = MESSAGE_LIMIT - len(head) - len("\n```py\n\n```")
-    if len(tb) > room:
-        tb = "…" + tb[-(room - 1) :]  # the end has the exception itself and the frames closest to it
+    # The head has emojis (the module's prefix, ⚠️), which count twice: measure in Discord's units, not `len`.
+    room = MESSAGE_LIMIT - discord_length(f"{head}\n```py\n\n```")
+    if discord_length(tb) > room:
+        tb = tb[-(room - 1) :]  # the end has the exception itself and the frames closest to it
+        while discord_length(tb) > room - 1:
+            tb = tb[1:]
+        tb = "…" + tb
     return f"{head}\n```py\n{tb}\n```"
 
 

@@ -13,6 +13,7 @@ import time
 from dataclasses import asdict, dataclass
 from typing import TYPE_CHECKING, Any
 
+from .alerts import MESSAGE_LIMIT, discord_length
 from .const import ERROR_PING_ROLE_ID, STATE_DIR
 
 if TYPE_CHECKING:
@@ -155,14 +156,8 @@ def crash_reason(exit_code: int, *, oom: bool = False) -> str:
     return f"{meanings.get(exit_code, 'crashed')} (exit code {exit_code})"
 
 
-MESSAGE_LIMIT = 2000
 # An event older than this when alerted about was replayed after LalaBot's own restart: the alert says when it was.
 REPLAYED_SECONDS = 60
-
-
-def discord_length(text: str) -> int:
-    """Discord counts a message's length in UTF-16 code units, so an emoji counts twice."""
-    return len(text.encode("utf-16-le")) // 2
 
 
 def format_alert(name: str, reason: str, logs: str, *, suppressed: int = 0, at: float | None = None) -> str:
