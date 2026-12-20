@@ -377,7 +377,8 @@ async def send_restart(interaction: discord.Interaction, service: str) -> None:
         # The command below kills this very process, so there would be nobody left to send the result.
         log.info("Restarting LalaBot itself, bye")
         await interaction.response.send_message(f"🔄 Restarting {label(service)}, bye.")
-        await asyncio.create_subprocess_exec("sudo", "systemctl", "restart", service)
+        # Not awaited: systemd stops this process (and the child) on its way. `child_env`, like every other child.
+        await asyncio.create_subprocess_exec("sudo", "systemctl", "restart", service, env=shell.child_env())
         return
     await send_control(interaction, "restart", service)
 
