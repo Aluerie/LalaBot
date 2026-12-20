@@ -86,4 +86,6 @@ failures and given-up ones over the week, from `outcome` counts grouped by `kind
 * [ ] Emoji double check
 * [ ] Maybe write Claude.md ? Would it be useful ?
 * [ ] Is DevContainer worth it?
-* [ ] A little bit less load on git-actions - I'm afraid my free accounts can hit limits if we keep adding actions - maybe reduce frequency
+* [x] A little bit less load on git-actions: checked on 2026-12-20, no limit to hit. All five repos and the three ghcr.io images
+  are public, and GitHub-hosted runners (the `ubuntu-24.04-arm` builds too) and public packages are free and unmetered
+  for public repos. The 2,000 minutes/month quota only counts for private repos, so recheck this if a repo goes private.
