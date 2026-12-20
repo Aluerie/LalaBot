@@ -179,7 +179,7 @@ IreBot's `!restart` uses this: it sends itself `SIGTERM`, shuts down cleanly, an
 | `137` | killed with `SIGKILL` (e.g. out of memory, or `kill -9`) |
 | `143` | a `SIGTERM` that didn't come from Docker |
 
-The Docker daemon keeps its events **only in memory**, so LalaBot writes every event it sees to `~/.local/state/lalabot/container-events.jsonl`: the weekly report reads its up/down times from there. After LalaBot's own restart, it asks for the events since the last recorded one (`docker events --since`), so a crash while it was down still gets its alert, with the time it happened.
+The Docker daemon keeps its events **only in memory**, so LalaBot writes every event it sees to `~/LalaBot/state/container-events.jsonl`: the weekly report reads its up/down times from there. After LalaBot's own restart, it asks for the events since the last recorded one (`docker events --since`), so a crash while it was down still gets its alert, with the time it happened.
 
 ### ⚙️ systemd, for LalaBot and the timer
 
@@ -226,7 +226,7 @@ So a dead bot is reported 9–14 minutes after its last good ping. The webhook i
 
 ### 🪝 Discord webhooks
 
-A **webhook** is a URL that posts a message into one channel when you send it JSON, no bot connection needed. The scripts `curl` it, and LalaBot posts its alerts through it too. The URL lives on the VPS in `~/.config/failure-webhook-url` (one line, never in git, readable only by `ubuntu`: anyone with the URL can post into the channel).
+A **webhook** is a URL that posts a message into one channel when you send it JSON, no bot connection needed. The scripts `curl` it, and LalaBot posts its alerts through it too. The URL lives on the VPS in `~/LalaBot/state/alert-webhook-url` (one line, never in git, readable only by `ubuntu`: anyone with the URL can post into the channel).
 
 The webhook was created **by LalaBot** with `/alertwebhook`. That matters for buttons: Discord only lets a webhook carry clickable buttons if an application owns it, and it then sends the clicks to that application. So the 💥 alerts can have 🔄 Restart / 📓 Tail / 📁 Journal buttons that LalaBot handles, even the ones a shell script posted.
 
@@ -418,7 +418,7 @@ LalaBot deploys the old way (`.github/workflows/deploy.yml`): `check`, then over
 ### 🔁 `/reboot`
 
 1. `/reboot` shows "Reboot the VPS?" with **Reboot** / **Cancel** buttons (only I can press them; they expire after a minute).
-2. **Reboot**: LalaBot writes `~/.cache/lalabot/reboot.json` (the channel and the time), then runs `sudo systemctl reboot`.
+2. **Reboot**: LalaBot writes `~/LalaBot/state/reboot.json` (the channel and the time), then runs `sudo systemctl reboot`.
 3. systemd stops LalaBot and the Docker daemon, which stops every container cleanly (no crash alerts), reboots, and starts everything again.
 4. When LalaBot is back online, it finds the marker file, posts "✅ The VPS is back up, the reboot took N s." in that channel, and deletes the file.
 
@@ -435,15 +435,8 @@ LalaBot stops before Docker, so its history file never sees the containers' stop
 | `~/Shared-Bot-Utilities` | `shared`, which LalaBot doesn't use; the images get it at build time on GitHub |
 | `/etc/systemd/system/lalabot.service`, `vps-resources.{service,timer}` | symlinks to the files in `~/LalaBot` |
 | `/etc/systemd/system/{alubot,dota2bot,irebot}.service` | links to `/dev/null`: the masked old units |
-| `~/.config/failure-webhook-url` | the Discord webhook URL the alerts post to (secret); `.old` = the previous one |
-| `~/.config/monitoring-healthcheck-url` | the "VPS monitoring" healthchecks.io URL (secret) |
 | `~/<Bot>/.env` | each bot's secrets, including its `HEALTHCHECK_URL`; LalaBot's also has the backup check's |
-| `~/.local/state/lalabot/container-events.jsonl` | every container event LalaBot saw, two months of them, for the report and catching up after its restarts |
-| `~/.local/state/lalabot/job-alerts.json` | which job problems were already reported, and up to when the history was checked |
-| `~/.cache/notify-failure/lalabot.service` | LalaBot's crash alert throttle: `LAST_SENT SUPPRESSED`. Its modification time = the last crash. |
-| `~/.cache/notify-recovery/` | the last LalaBot crash already announced as recovered |
-| `~/.cache/vps-resources/`, `~/.cache/vps-updates/` | which disk/memory/update alerts are active, and when they were last sent |
-| `~/.cache/lalabot/reboot.json` | only exists between `/reboot` and LalaBot coming back |
+| `~/LalaBot/state/` | everything else LalaBot and its scripts keep: the alerts' webhook URL and the monitoring check's URL (secrets), the container history, which alerts were sent, the `/reboot` marker. [state/README.md](../state/README.md) lists every file |
 | `/var/log/journal/` | the journal: all logs |
 | `/var/run/reboot-required` | exists when installed updates need a reboot |
 
@@ -472,7 +465,7 @@ The `ubuntu` user can read the whole journal without `sudo` (it's in the `adm` g
 - `/versions`: per bot, the commit its checkout is at (after `git fetch`), the commit its container's image was built from, and warnings when it's behind GitHub, has local edits, or runs another commit than the checkout (a deploy that didn't fully go through).
 - `/vps`: uptime, load, memory, disk, pending updates, reboot needed, failed systemd units, PostgreSQL clusters, and whether the last monitoring run succeeded.
 - `/reboot`: see the walkthrough above (`ConfirmReboot` view, the marker file, the `on_ready` listener).
-- `/alertwebhook`: creates LalaBot's webhook in the current channel and saves its URL to `~/.config/failure-webhook-url` (the old one is kept as `.old`).
+- `/alertwebhook`: creates LalaBot's webhook in the current channel and saves its URL to `~/LalaBot/state/alert-webhook-url` (the old one is kept as `.old`).
 - `AlertButton`: handles the buttons under 💥 alerts. It's a discord.py `DynamicItem`: instead of belonging to a message LalaBot sent, it matches any button whose ID looks like `alert:<restart|tail|journal>:<bot>`, so buttons on old alerts keep working after restarts.
 
 **[ext/backup.py](../ext/backup.py)**: the daily backup and `/backup` (see the walkthrough), and `/db`: database size, PostgreSQL version and uptime, connections out of `max_connections` (⚠️ at 80%) with a per-bot breakdown, the 5 biggest tables, and a link to the last backup. Runs `psql` and `pg_dump` as `ubuntu`.
@@ -495,7 +488,7 @@ The `ubuntu` user can read the whole journal without `sudo` (it's in the `adm` g
 
 **[ext/utils/postgres.py](../ext/utils/postgres.py)**: `psql()`: run a query with the `psql` client and get the rows as lists of strings, for `/db` and `/jobs`.
 
-**[ext/utils/alerts.py](../ext/utils/alerts.py)**: the alerts channel. `ALERTS_WEBHOOK_URL_FILE` (`~/.config/failure-webhook-url`), `send_alert()`: post through that webhook, with buttons when given a view and the error ping role's mention when asked. `ErrorAlertHandler`: a logging handler for ERROR records (LalaBot's and discord.py's), which posts each with the end of its traceback and a ping. The same error (logger, message, exception type) goes out at most once an hour, so a loop failing every minute doesn't flood the channel, and its own failures to send are only logged, so a dead webhook can't loop.
+**[ext/utils/alerts.py](../ext/utils/alerts.py)**: the alerts channel. `ALERTS_WEBHOOK_URL_FILE` (`~/LalaBot/state/alert-webhook-url`), `send_alert()`: post through that webhook, with buttons when given a view and the error ping role's mention when asked. `ErrorAlertHandler`: a logging handler for ERROR records (LalaBot's and discord.py's), which posts each with the end of its traceback and a ping. The same error (logger, message, exception type) goes out at most once an hour, so a loop failing every minute doesn't flood the channel, and its own failures to send are only logged, so a dead webhook can't loop.
 
 **[ext/utils/forum.py](../ext/utils/forum.py)**: `get_thread()`: fetch a forum post by ID (archived posts aren't cached, so it fetches).
 
@@ -518,12 +511,12 @@ A failing step skips the later ones, so a broken check stops the monitoring ping
 
 ### 🐚 The scripts
 
-All are plain POSIX `sh` (run with `/bin/sh`, which is `dash` on Ubuntu), run as `ubuntu`, and post to the webhook in `~/.config/failure-webhook-url`. They keep small state files in `~/.cache/` so they only post when something *changes*, plus timed reminders.
+All are plain POSIX `sh` (run with `/bin/sh`, which is `dash` on Ubuntu), run as `ubuntu`, and post to the webhook in `~/LalaBot/state/alert-webhook-url`. They keep small state files in `~/LalaBot/state/` so they only post when something *changes*, plus timed reminders.
 
 **[scripts/notify_failure.sh](../scripts/notify_failure.sh)**: LalaBot's 💥 crash alert, run by its `ExecStopPost`.
 
 1. Exits for `SERVICE_RESULT=success` (clean stops) or when there's no webhook file.
-2. Throttles: one alert per unit per 30 min (`THROTTLE_SECONDS=1800`). Throttled crashes only increment the counter in `~/.cache/notify-failure/<unit>`. The "alert sent" time is only written after a successful post, so a failed post doesn't start the 30 minutes.
+2. Throttles: one alert per unit per 30 min (`THROTTLE_SECONDS=1800`). Throttled crashes only increment the counter in `~/LalaBot/state/notify-failure/<unit>`. The "alert sent" time is only written after a successful post, so a failed post doesn't start the 30 minutes.
 3. Collects the last 60 journal lines (after a 2 s pause).
 4. Uses `python3` to build the JSON: log lines are full of quotes, backslashes and backticks that are painful to escape in `sh`. It also trims the logs to Discord's limit, which counts emoji as two characters.
 5. Posts with buttons, falling back to no buttons.
@@ -600,7 +593,7 @@ For reading old notes, or for LalaBot, which still runs the left column:
 | `ExecStopPost=notify_failure.sh` | LalaBot's `ext/containers.py`, which follows `docker events` |
 | `check_recoveries.sh` | the same cog: "✅ back up" after 5 healthy minutes |
 | the journal (`-u alubot`) | the `journald` log driver: `journalctl -t alubot` or `journalctl CONTAINER_NAME=alubot` |
-| systemd's messages, for `/report` | `~/.local/state/lalabot/container-events.jsonl`, written by the same cog |
+| systemd's messages, for `/report` | `~/LalaBot/state/container-events.jsonl`, written by the same cog |
 | `sudo systemctl restart` | `docker restart` (no sudo) |
 | `git pull` + `uv sync` + `systemctl restart` | an image built on GitHub, pulled from ghcr.io, `docker compose up --wait` |
 | `Environment=` in the unit | `environment:` in `compose.yml` |
@@ -641,7 +634,7 @@ ssh vps journalctl -t alubot -e
 ```
 
 ```sh
-ssh vps cat .local/state/lalabot/container-events.jsonl
+ssh vps cat LalaBot/state/container-events.jsonl
 ```
 
 ```sh

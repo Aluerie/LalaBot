@@ -63,7 +63,7 @@ LalaBot doesn't watch the other bots anymore; monitoring lives outside of any bo
   right away whenever a service crashes, gets killed by the watchdog, or fails to start,
   with the service's last log lines (usually the traceback) in the message,
   and 🔄 Restart, 📓 Tail and 📁 Journal buttons that LalaBot handles (when the webhook is LalaBot's, from `/alertwebhook`).
-  The webhook URL lives on the VPS in `/home/ubuntu/.config/failure-webhook-url`.
+  The webhook URL lives on the VPS in `~/LalaBot/state/alert-webhook-url`.
   A crash loop only posts once per 30 minutes per service, counting the failures in between.
   Once a crashed service has run steadily for 5 minutes, [scripts/check_recoveries.sh](scripts/check_recoveries.sh)
   (run by `vps-resources.timer`) posts "✅ back up", with how many more failures there were since the alert.
@@ -71,7 +71,7 @@ LalaBot doesn't watch the other bots anymore; monitoring lives outside of any bo
   ([ext/containers.py](ext/containers.py)): it follows their events, posts a crash alert (with the same buttons and
   throttling) when a container exits by itself with an error, runs out of memory or turns unhealthy, and "✅ back up"
   after 5 healthy minutes. A `die` with a `kill` before it is a stop someone asked for (`docker stop`, a deploy), not
-  a crash. dockerd keeps events only in memory, so LalaBot records them in `~/.local/state/lalabot/container-events.jsonl`
+  a crash. dockerd keeps events only in memory, so LalaBot records them in `~/LalaBot/state/container-events.jsonl`
   for `/report`, and after its own restart it catches up on the events it missed.
 * **systemd watchdog** — with `Type=notify` + `WatchdogSec=`, a bot whose event loop gets stuck is restarted automatically.
   A container has no watchdog: the bot's own freeze guard (`shared.runtime`) exits with code 70 instead,
@@ -82,7 +82,7 @@ LalaBot doesn't watch the other bots anymore; monitoring lives outside of any bo
 * **Updates** — the same timer runs [scripts/check_updates.sh](scripts/check_updates.sh), which posts when security
   updates have been pending for a week (so unattended-upgrades is broken) or the VPS has needed a reboot for a week.
 * **The monitoring itself** — the timer's last step, [scripts/ping_monitoring.sh](scripts/ping_monitoring.sh),
-  pings a healthchecks.io check whose URL lives on the VPS in `/home/ubuntu/.config/monitoring-healthcheck-url`.
+  pings a healthchecks.io check whose URL lives on the VPS in `~/LalaBot/state/monitoring-healthcheck-url`.
   A failed step skips it, and it pings `/fail` when the Discord webhook is gone, so a broken timer, check or webhook
   gets noticed. This check notifies by email or the healthchecks.io app, since the webhook may be what's broken.
 * **Database backups** — after every successful backup LalaBot pings a daily healthchecks.io check

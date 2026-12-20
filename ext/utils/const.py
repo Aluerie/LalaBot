@@ -1,6 +1,11 @@
 # Copyright (C) 2020-present, Irene Adler 💜 (@Aluerie).
 # Licensed under MPL-2.0, see the LICENSE file for details.
+from pathlib import Path
 from typing import Literal, NamedTuple
+
+# LalaBot's own files that aren't code: secrets and what its alerts remember. One git-ignored folder in the repo
+# (on the VPS `~/LalaBot/state/`), read by the bot and the scripts; state/README.md lists what's in it.
+STATE_DIR = Path(__file__).resolve().parents[2] / "state"
 
 # Discord Message
 HU_EMOTE = "<:hu:1563745689010184232>"

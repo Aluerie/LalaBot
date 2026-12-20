@@ -7,8 +7,9 @@
 # It also makes sure the Discord webhook all the VPS alerts go to still exists, and pings /fail if it doesn't:
 # that alert reaches me through healthchecks.io's own notifications, not through the webhook.
 
-HEALTHCHECK_URL_FILE=/home/ubuntu/.config/monitoring-healthcheck-url
-WEBHOOK_URL_FILE=/home/ubuntu/.config/failure-webhook-url
+# LalaBot's git-ignored state/ folder (see state/README.md)
+HEALTHCHECK_URL_FILE=/home/ubuntu/LalaBot/state/monitoring-healthcheck-url
+WEBHOOK_URL_FILE=/home/ubuntu/LalaBot/state/alert-webhook-url
 
 [ -r "$HEALTHCHECK_URL_FILE" ] || exit 0
 url=$(cat "$HEALTHCHECK_URL_FILE")

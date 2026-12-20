@@ -243,7 +243,7 @@ def format_version_line(  # ruff: ignore[too-many-arguments]
 
 
 # Written right before /reboot reboots the VPS, so LalaBot knows after the boot where to say that it's back.
-REBOOT_MARKER = Path.home() / ".cache" / "lalabot" / "reboot.json"
+REBOOT_MARKER = const.STATE_DIR / "reboot.json"
 
 
 def write_reboot_marker(channel_id: int) -> None:
@@ -480,6 +480,7 @@ class AlertButton(
 
 def save_alerts_webhook_url(url: str) -> None:
     """Make ``url`` the alerts' webhook, keeping the previous URL next to it as ``*.old``."""
+    ALERTS_WEBHOOK_URL_FILE.parent.mkdir(parents=True, exist_ok=True)
     if ALERTS_WEBHOOK_URL_FILE.exists():
         ALERTS_WEBHOOK_URL_FILE.replace(ALERTS_WEBHOOK_URL_FILE.with_name(ALERTS_WEBHOOK_URL_FILE.name + ".old"))
     ALERTS_WEBHOOK_URL_FILE.write_text(url + "\n")

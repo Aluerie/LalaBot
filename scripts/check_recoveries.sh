@@ -6,9 +6,10 @@
 # notify_failure.sh rewrites $STATE_DIR/<unit> on every crash (alerted or throttled), so that file's modification time
 # is the time of the last crash. Run every 5 minutes by vps-resources.service.
 
-WEBHOOK_URL_FILE=/home/ubuntu/.config/failure-webhook-url
-STATE_DIR=/home/ubuntu/.cache/notify-failure
-ANNOUNCED_DIR=/home/ubuntu/.cache/notify-recovery
+# LalaBot's git-ignored state/ folder (see state/README.md)
+WEBHOOK_URL_FILE=/home/ubuntu/LalaBot/state/alert-webhook-url
+STATE_DIR=/home/ubuntu/LalaBot/state/notify-failure
+ANNOUNCED_DIR=/home/ubuntu/LalaBot/state/notify-recovery
 # Only announce a recovery after this much uptime, so a crash loop doesn't post "back up" on every restart.
 STABLE_SECONDS=300
 

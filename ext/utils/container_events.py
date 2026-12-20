@@ -11,12 +11,14 @@ from __future__ import annotations
 import json
 import time
 from dataclasses import asdict, dataclass
-from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
-from .const import ERROR_PING_ROLE_ID
+from .const import ERROR_PING_ROLE_ID, STATE_DIR
 
-HISTORY_FILE = Path.home() / ".local" / "state" / "lalabot" / "container-events.jsonl"
+if TYPE_CHECKING:
+    from pathlib import Path
+
+HISTORY_FILE = STATE_DIR / "container-events.jsonl"
 # About as long as the journal, which /report's systemd half reads, goes back.
 HISTORY_DAYS = 62
 

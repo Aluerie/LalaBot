@@ -6,8 +6,9 @@
 # a reminder every REMIND_SECONDS while it lasts, and a "fine again" message when it's over.
 # The webhook URL is the crash alerts' one (a single line, kept out of git).
 
-WEBHOOK_URL_FILE=/home/ubuntu/.config/failure-webhook-url
-STATE_DIR=/home/ubuntu/.cache/vps-resources
+# LalaBot's git-ignored state/ folder (see state/README.md)
+WEBHOOK_URL_FILE=/home/ubuntu/LalaBot/state/alert-webhook-url
+STATE_DIR=/home/ubuntu/LalaBot/state/vps-resources
 REMIND_SECONDS=21600
 DISK_MAX_USED_PERCENT=90
 MEMORY_MIN_AVAILABLE_PERCENT=10

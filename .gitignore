@@ -8,3 +8,7 @@ venv/
 
 # the dev database password (dev-db/compose.yml)
 dev-db/.env
+
+# LalaBot's secrets and the state of its alerts on the VPS; only the README that explains them is tracked
+state/*
+!state/README.md

@@ -8,12 +8,11 @@ import asyncio
 import logging
 import time
 import traceback
-from pathlib import Path
 from typing import TYPE_CHECKING, override
 
 import discord
 
-from .const import ERROR_PING_ROLE_ID
+from .const import ERROR_PING_ROLE_ID, STATE_DIR
 
 if TYPE_CHECKING:
     from discord.ext import commands
@@ -21,7 +20,7 @@ if TYPE_CHECKING:
 log = logging.getLogger(__name__)
 
 # The alert scripts read their Discord webhook URL from this file; /alertwebhook replaces it.
-ALERTS_WEBHOOK_URL_FILE = Path.home() / ".config" / "failure-webhook-url"
+ALERTS_WEBHOOK_URL_FILE = STATE_DIR / "alert-webhook-url"
 
 MESSAGE_LIMIT = 2000
 

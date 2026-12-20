@@ -6,8 +6,9 @@
 # The webhook URL is read from the file below (a single line, kept out of git).
 # A crash-looping service only gets one message per THROTTLE_SECONDS; the next one counts the failures in between.
 
-WEBHOOK_URL_FILE=/home/ubuntu/.config/failure-webhook-url
-STATE_DIR=/home/ubuntu/.cache/notify-failure
+# LalaBot's git-ignored state/ folder (see state/README.md)
+WEBHOOK_URL_FILE=/home/ubuntu/LalaBot/state/alert-webhook-url
+STATE_DIR=/home/ubuntu/LalaBot/state/notify-failure
 THROTTLE_SECONDS=1800
 
 [ "$SERVICE_RESULT" = "success" ] && exit 0

@@ -15,7 +15,6 @@ import logging
 import re
 import time
 from dataclasses import dataclass
-from pathlib import Path
 from typing import TYPE_CHECKING, Any, Literal, Self, override
 
 import discord
@@ -29,6 +28,7 @@ from .utils.systemd import is_systemd_service
 
 if TYPE_CHECKING:
     from collections.abc import Iterable, Sequence
+    from pathlib import Path
 
     from main import LalaBot
 
@@ -61,7 +61,7 @@ ALERT_CHECK_MINUTES = 5
 MAX_ALERT_BUTTONS = 20
 MAX_PROBLEM_ROWS = 8
 """Problems shown with a button; a message holds 40 components (a problem row takes 3)."""
-ALERT_STATE_FILE = Path.home() / ".local" / "state" / "lalabot" / "job-alerts.json"
+ALERT_STATE_FILE = const.STATE_DIR / "job-alerts.json"
 """What the alerts already covered, kept across LalaBot's restarts (see `load_alert_state`)."""
 MAX_CATCH_UP = 24 * 60 * 60
 """After a longer downtime, look back only this far (seconds) for given-up occurrences: older news isn't urgent."""

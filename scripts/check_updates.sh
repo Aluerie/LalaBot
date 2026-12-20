@@ -6,8 +6,9 @@
 # (it once failed silently for years). It doesn't reboot by itself, so a new kernel waits for a manual reboot.
 # Run every 5 minutes by vps-resources.timer; reminds every REMIND_SECONDS while a problem lasts.
 
-WEBHOOK_URL_FILE=/home/ubuntu/.config/failure-webhook-url
-STATE_DIR=/home/ubuntu/.cache/vps-updates
+# LalaBot's git-ignored state/ folder (see state/README.md)
+WEBHOOK_URL_FILE=/home/ubuntu/LalaBot/state/alert-webhook-url
+STATE_DIR=/home/ubuntu/LalaBot/state/vps-updates
 REBOOT_REQUIRED_FILE=/var/run/reboot-required
 MAX_WAIT_SECONDS=604800
 REMIND_SECONDS=86400
