@@ -10,10 +10,12 @@ from __future__ import annotations
 
 import collections
 import datetime as dt
+import json
 import logging
 import re
 import time
 from dataclasses import dataclass
+from pathlib import Path
 from typing import TYPE_CHECKING, Any, Literal, Self, override
 
 import discord
@@ -59,6 +61,34 @@ ALERT_CHECK_MINUTES = 5
 MAX_ALERT_BUTTONS = 20
 MAX_PROBLEM_ROWS = 8
 """Problems shown with a button; a message holds 40 components (a problem row takes 3)."""
+ALERT_STATE_FILE = Path.home() / ".local" / "state" / "lalabot" / "job-alerts.json"
+"""What the alerts already covered, kept across LalaBot's restarts (see `load_alert_state`)."""
+MAX_CATCH_UP = 24 * 60 * 60
+"""After a longer downtime, look back only this far (seconds) for given-up occurrences: older news isn't urgent."""
+
+
+def load_alert_state(now: int, path: Path = ALERT_STATE_FILE) -> tuple[int, set[tuple[str, int, str]]]:
+    """Return up to when the history was checked, and the problems already reported, as saved before a restart.
+
+    Without it, LalaBot would start from "now" and "nothing reported" on every restart (so on every deploy):
+    an occurrence given up on while it was down would never be reported, and the open problems would be again.
+    A missing or broken file means a fresh start; the checked time is never more than ``MAX_CATCH_UP`` ago.
+    """
+    try:
+        state = json.loads(path.read_text(encoding="utf-8"))
+        checked_at = int(state["checked_at"])
+        alerted = {(str(schema), int(job_id), str(category)) for schema, job_id, category in state["alerted"]}
+    except OSError, ValueError, KeyError, TypeError:
+        return now, set()
+    return max(checked_at, now - MAX_CATCH_UP), alerted
+
+
+def save_alert_state(checked_at: int, alerted: set[tuple[str, int, str]], path: Path = ALERT_STATE_FILE) -> None:
+    """Save what the alerts covered, for `load_alert_state` after a restart; written whole, then renamed into place."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    temporary = path.with_suffix(".tmp")
+    temporary.write_text(json.dumps({"checked_at": checked_at, "alerted": sorted(alerted)}), encoding="utf-8")
+    temporary.replace(path)
 
 
 def jobs_query(schemas: Iterable[str]) -> str:
@@ -69,9 +99,6 @@ def jobs_query(schemas: Iterable[str]) -> str:
 
     Raises ``ValueError`` for schema names that aren't plain identifiers, since they go into the query as they are.
     """
-    if bad := [schema for schema in schemas if not SCHEMA_NAME.fullmatch(schema)]:
-        msg = f"Not plain schema names: {bad}"
-        raise ValueError(msg)
     parts = [
         f"""
         select '{schema}', id, kind, coalesce(key, ''), coalesce(user_id::text, ''),
@@ -80,8 +107,8 @@ def jobs_query(schemas: Iterable[str]) -> str:
                regexp_replace(coalesce((regexp_match(btrim(last_error, E' \\n'), '[^\\n]*$'))[1], ''), '\\s+', ' ', 'g'),
                regexp_replace(left(coalesce(data ->> 'text', ''), 200), '\\s+', ' ', 'g')
         from "{schema}".scheduled_jobs
-        """  # ruff: ignore[hardcoded-sql-expression] - the schema names are checked above, everything else is constant
-        for schema in schemas
+        """  # ruff: ignore[hardcoded-sql-expression] - the schema names are checked, everything else is constant
+        for schema in checked_schemas(schemas)
     ]
     return " union all ".join(parts) + " order by 6, 2"
 
@@ -389,7 +416,7 @@ def action_query(action: str, schema: str, job_id: int) -> str:
         raise ValueError(msg)
     table = f'"{schema}".scheduled_jobs'
     where = f"where id = {int(job_id)} and claimed_at is null"
-    # S608: the schema name is checked above and the ID is an `int`, everything else is constant
+    # the ignores below: the schema name is checked above and the ID is an `int`, everything else is constant
     return {
         # the bot claims it on its next poll, within 30 seconds
         "retry": f"update {table} set retry_at = now() {where} and attempts > 0 returning id",  # ruff: ignore[hardcoded-sql-expression]
@@ -495,6 +522,7 @@ class Jobs(commands.Cog):
     async def cog_load(self) -> None:
         self.bot.add_dynamic_items(JobButton)
         if is_systemd_service():
+            self.checked_at, self.alerted = load_alert_state(int(time.time()))
             self.alert_about_problems.start()
         else:
             log.info("Not running as a systemd service, so not alerting about job problems.")
@@ -534,6 +562,7 @@ class Jobs(commands.Cog):
                 if (schema, int(job_id)) not in existing:  # repeating ones are among the problems above already
                     lines.append(f"- ❌ **{schema}** `#{job_id}` {kind}: given up on after {attempt} tries: `{error}`")
         self.checked_at = now
+        save_alert_state(self.checked_at, self.alerted)
         if not lines or not schemas:
             return
 

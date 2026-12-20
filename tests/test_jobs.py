@@ -3,21 +3,28 @@ from __future__ import annotations
 import asyncio
 import collections
 import json
+from typing import TYPE_CHECKING
 
 import pytest
 
 from ext.jobs import (
+    MAX_CATCH_UP,
     JobRow,
     action_query,
     ago,
     fit,
     gave_up_query,
     jobs_query,
+    load_alert_state,
     problems,
     render,
     runs_line,
     runs_summary_query,
+    save_alert_state,
 )
+
+if TYPE_CHECKING:
+    from pathlib import Path
 
 NOW = 1_800_000_000
 
@@ -165,3 +172,23 @@ def test_history_queries_check_schemas() -> None:
 def test_render_shows_the_last_day_of_runs() -> None:
     text = render_json(["alubot"], [job()], NOW, upcoming=5, runs={"alubot": collections.Counter({"done": 3})})
     assert "last 24 h: 3 done" in text
+
+
+def test_alert_state_survives_a_restart(tmp_path: Path) -> None:
+    path = tmp_path / "state" / "job-alerts.json"
+    save_alert_state(NOW - 600, {("alubot", 7, "stuck"), ("dota2bot", 3, "retrying")}, path)
+    assert load_alert_state(NOW, path) == (NOW - 600, {("alubot", 7, "stuck"), ("dota2bot", 3, "retrying")})
+
+
+def test_alert_state_catches_up_at_most_a_day(tmp_path: Path) -> None:
+    path = tmp_path / "job-alerts.json"
+    save_alert_state(NOW - 7 * MAX_CATCH_UP, set(), path)
+    assert load_alert_state(NOW, path) == (NOW - MAX_CATCH_UP, set())
+
+
+@pytest.mark.parametrize("content", [None, "", "{not json", '{"checked_at": 1}', '{"checked_at": "x", "alerted": []}'])
+def test_missing_or_broken_alert_state_starts_fresh(tmp_path: Path, content: str | None) -> None:
+    path = tmp_path / "job-alerts.json"
+    if content is not None:
+        path.write_text(content, encoding="utf-8")
+    assert load_alert_state(NOW, path) == (NOW, set())
