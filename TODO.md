@@ -5,25 +5,14 @@
 On 2026-11-26 the database moved from PostgreSQL 15 to 19 (`pg_upgradecluster`).
 The old clusters are kept stopped as a fallback for a week; once the bots and the daily backups look fine on 19:
 
-1. Check that the old 16 cluster (from December 2023, 39 MB) is empty: it should only list `postgres` and the `template` databases.
+1. ✅ Done on 2026-12-20: the 16 cluster was empty, and 15 was dumped to `~/pg15-final-2026-12-20.sql.gz` on the VPS
+   (`pg_dumpall`, 208 KB), then both clusters were dropped.
 
-   ```sh
-   sudo pg_ctlcluster 16 main start && sudo -u postgres psql -p 5434 -d template1 -c '\l'; sudo pg_ctlcluster 16 main stop
-   ```
+2. ✅ Done on 2026-12-20: `postgresql-19` and `postgresql-client-19` were marked as manually installed (they were
+   automatic, kept only by the `postgresql` metapackage), then the 15/16 packages and the metapackage were removed
+   and purged. Without the metapackage a new major version no longer installs itself: install `postgresql-20` on purpose.
 
-2. Drop both old clusters (deletes their data for good).
-
-   ```sh
-   sudo pg_dropcluster 15 main && sudo pg_dropcluster 16 main
-   ```
-
-3. Remove their packages, and the `postgresql` metapackage, which installs (and creates a cluster for) every new major version.
-
-   ```sh
-   sudo apt remove postgresql postgresql-15 postgresql-16 postgresql-client-15 postgresql-client-16 && sudo apt autoremove
-   ```
-
-4. On the dev machine, uninstall the native PostgreSQL 17 (Windows service `postgresql-x64-17`): since 2026-11-27 the bots use
+3. On the dev machine, uninstall the native PostgreSQL 17 (Windows service `postgresql-x64-17`): since 2026-11-27 the bots use
    the `dev-db` container (PostgreSQL 19, port 5433, `make db`). Check first that nothing else needs it.
 
 ## 🐳 Move PostgreSQL into Docker (maybe)
@@ -36,7 +25,10 @@ Moving the database into a container too is optional.
   and extra clusters (like the 15/16 cleanup above).
 * Against: it already works, and moving it is the riskiest step of the migration (the data has to move);
   the data lives in a Docker volume, so a wrong `docker compose down -v` or volume prune deletes it;
-  LalaBot's `pg_dump`/`psql` would have to run through `docker exec`; one more thing that has to be up before the bots.
+  LalaBot's `pg_dump`/`psql` would have to run through `docker exec`; one more thing that has to be up before the bots;
+  minor releases come from re-pulling the image instead of unattended-upgrades.
+* Decided on 2026-12-20: not now. Revisit at the PostgreSQL 20 upgrade (around autumn 2027): the data has to move
+  then anyway, so dump 19 and restore it into a `postgres:20` container instead of running `pg_upgradecluster`.
 
 ## 🦭 Consider Podman Quadlet (far future, on an OS upgrade or a new VPS)
 
@@ -75,16 +67,5 @@ failures and given-up ones over the week, from `outcome` counts grouped by `kind
 
 ## 🎡 TASKS FOR ALL MY BOTS (ALUBOT IREBOT LALABOT DOTA2BOT SHARED)
 
-* [ ] Better logging
-* [ ] Double check if we can improve Exception handling (look in D:\CODe\Yoink)
 * [ ] Docs: dev-docs folder maybe with some GitHub pages that explain how everything works (for 4 bots and shared utils)
-* [ ] Docs: rst-docs with user facing docs (for 4 bots and shared utils)
 * [ ] Review everything and file by file
-* [ ] Docstrings
-* [ ] Emoji double check
-* [x] Maybe write Claude.md ? Would it be useful ? Done on 2026-12-20: every repo has one (commands, deploy, conventions).
-* [ ] Someday a CONTRIBUTING.md per repo, for people: the CLAUDE.md files already hold most of what it needs.
-* [ ] Is DevContainer worth it?
-* [x] A little bit less load on git-actions: checked on 2026-12-20, no limit to hit. All five repos and the three ghcr.io images
-  are public, and GitHub-hosted runners (the `ubuntu-24.04-arm` builds too) and public packages are free and unmetered
-  for public repos. The 2,000 minutes/month quota only counts for private repos, so recheck this if a repo goes private.
