@@ -2,7 +2,8 @@
 
 A small owner-only Discord bot (discord.py) that looks after the other bots on the VPS: restart them, read their
 logs, back up the database, and alert on crashes. Every command and every alert is described in
-[README.md](README.md); the full walkthrough is in [docs/how-it-works.md](docs/how-it-works.md).
+[README.md](README.md); the full walkthrough is in [docs/how-it-works.md](docs/how-it-works.md),
+the code in [docs/code.md](docs/code.md), every file in [docs/files.md](docs/files.md). Keep them true when changing things.
 
 - `main.py` and `settings.py` are the bot, `ext/` its extensions, `ext/utils/const.py` the list of bots
   (each one a systemd service or a Docker container) and the forum thread IDs.

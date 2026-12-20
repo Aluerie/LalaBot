@@ -117,6 +117,14 @@ A bot can't report its own crash, so the monitoring lives outside the bots it wa
   in [assets/avatars/](assets/avatars) (`make avatars` redraws them).
 * **Check it all** — `make monitoring` shows whether every bot and the timer above are set up on the VPS.
 
+## 📚 Docs
+
+[docs/](docs/README.md) explains everything in detail:
+
+* [how-it-works.md](docs/how-it-works.md): the whole setup that keeps the bots up, every alert and where it comes from.
+* [code.md](docs/code.md): how the code works, from startup to a button click.
+* [files.md](docs/files.md): every file, one by one.
+
 ## 🧪 Tests
 
 ```sh
