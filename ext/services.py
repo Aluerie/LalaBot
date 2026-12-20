@@ -23,8 +23,11 @@ import discord
 from discord import app_commands
 from discord.ext import commands
 
+from settings import env
+
 from .utils import bots, const, shell
 from .utils.alerts import ALERTS_WEBHOOK_URL_FILE
+from .utils.healthchecks import Check, fetch_checks
 from .utils.logs import prefixed_logger
 from .utils.systemd import monotonic_to_unix, show_services
 
@@ -124,15 +127,90 @@ def reboot_line() -> str:
     return f"⚠️ Needs a reboot for installed updates since <t:{since}:R>"
 
 
+def json_lines(output: str | None) -> list[dict[str, Any]]:
+    """Parse the output of a ``--format '{{json .}}'`` Docker command: one JSON object per line."""
+    return [json.loads(line) for line in (output or "").splitlines() if line.startswith("{")]
+
+
+def usage_lines(stats: str | None, unit_memory: dict[str, str]) -> list[str]:
+    """Lines of /vps with each bot's memory and CPU, to tell which one is eating the VPS.
+
+    ``stats`` is ``docker stats --no-stream --format '{{json .}}'`` output (``None`` when it failed),
+    ``unit_memory`` the systemd services' ``MemoryCurrent`` in bytes. systemd keeps only a service's total CPU time,
+    not its current use, so a service shows its memory only. A container's CPU is in percent of one core.
+    """
+    containers = {data.get("Name"): data for data in json_lines(stats)}
+    lines = ["🧮 Per bot:" if stats is not None else "🧮 Per bot (`docker stats` failed):"]
+    for name, service in const.SERVICES.items():
+        if (data := containers.get(name)) is not None:
+            memory = str(data.get("MemUsage", "?")).partition(" / ")[0]
+            lines.append(f"- {service.emoji} {name}: {memory} RAM, {data.get('CPUPerc', '?')} CPU")
+        elif (memory := unit_memory.get(name, "")).isdigit():
+            lines.append(f"- {service.emoji} {name}: {int(memory) / 1024**2:.1f}MiB RAM")
+        else:
+            lines.append(f"- {service.emoji} {name}: not running")
+    return lines
+
+
+def docker_disk_line(system_df: str | None) -> str:
+    """Line of /vps about the disk space of Docker's images: the bots' old ones pile up until the daily cleanup."""
+    if system_df is None:
+        return "❔ Docker images: `docker system df` failed"
+    images = next((data for data in json_lines(system_df) if data.get("Type") == "Images"), {})
+    return f"🐳 Docker images: {images.get('Size', '?')}, of which {images.get('Reclaimable', '?')} unused"
+
+
+# The ngrok agent's local API. ngrok (the host's ngrok.service) forwards IreBot's public URL to its port 4343.
+NGROK_API_URL = "http://127.0.0.1:4040/api/tunnels"
+
+
+def tunnel_line(tunnels: dict[str, Any] | None) -> str:
+    """Line of /vps about the ngrok tunnel, from its agent's ``/api/tunnels`` (``None`` when it didn't answer)."""
+    if tunnels is None:
+        return "❌ ngrok: its agent doesn't answer, so IreBot's public URL is down"
+    public = [tunnel for tunnel in tunnels.get("tunnels", []) if str(tunnel.get("public_url", "")).startswith("https://")]
+    if not public:
+        return "❌ ngrok: no tunnel, so IreBot's public URL is down"
+    return "✅ ngrok: " + ", ".join(
+        f"<{tunnel['public_url']}> → `{(tunnel.get('config') or {}).get('addr', '?')}`" for tunnel in public
+    )
+
+
+async def fetch_tunnels() -> dict[str, Any] | None:
+    """Ask the ngrok agent for its tunnels; ``None`` when it doesn't answer."""
+    try:
+        async with (
+            aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=5)) as session,
+            session.get(NGROK_API_URL, raise_for_status=True) as response,
+        ):
+            return await response.json()
+    except TimeoutError, aiohttp.ClientError:
+        return None
+
+
 async def vps_health_lines() -> list[str]:  # ruff: ignore[too-many-locals]
-    """Collect the lines of /vps: load, memory, disk, pending updates, failed units, databases and monitoring."""
+    """Collect the lines of /vps: load, memory, disk, each bot's use, updates, failed units, databases, ngrok, monitoring."""
     lines = resource_lines()
 
-    upgradable, failed_units, clusters = await asyncio.gather(
+    units = [name for name, service in const.SERVICES.items() if service.kind == "unit"]
+    try:
+        services = await show_services(
+            [MONITORING_SERVICE, *units], ["Result", "ExecMainExitTimestampMonotonic", "MemoryCurrent"]
+        )
+    except shell.SHELL_ERRORS:
+        services = {}
+    upgradable, failed_units, clusters, stats, system_df, tunnels = await asyncio.gather(
         output_of("apt", "list", "--upgradable"),
         output_of("systemctl", "--failed", "--plain", "--no-legend"),
         output_of("pg_lsclusters", "--no-header"),
+        # every running container (naming a missing one would fail them all), then only the bots are picked
+        output_of("docker", "stats", "--no-stream", "--format={{json .}}"),
+        output_of("docker", "system", "df", "--format={{json .}}"),
+        fetch_tunnels(),
     )
+
+    lines.extend(usage_lines(stats, {name: services.get(name, {}).get("MemoryCurrent", "") for name in units}))
+    lines.append(docker_disk_line(system_df))
 
     if upgradable is None:
         lines.append("❔ Updates: `apt list` failed")
@@ -148,8 +226,8 @@ async def vps_health_lines() -> list[str]:  # ruff: ignore[too-many-locals]
     if failed_units is None:
         lines.append("❔ Failed units: `systemctl --failed` failed")
     else:
-        units = [line.split()[0] for line in failed_units.splitlines() if line.strip()]
-        lines.append(f"❌ Failed units: {', '.join(units)}" if units else "✅ No failed systemd units")
+        failed = [line.split()[0] for line in failed_units.splitlines() if line.strip()]
+        lines.append(f"❌ Failed units: {', '.join(failed)}" if failed else "✅ No failed systemd units")
 
     # `pg_lsclusters` lines: version, cluster, port, status, owner, data directory, log file.
     for cluster in (clusters or "").splitlines():
@@ -158,10 +236,8 @@ async def vps_health_lines() -> list[str]:  # ruff: ignore[too-many-locals]
         emoji = "🐘" if status.startswith("online") else "⚫"
         lines.append(f"{emoji} PostgreSQL {version} `{name}` on port {port}: {status}")
 
-    try:
-        services = await show_services([MONITORING_SERVICE], ["Result", "ExecMainExitTimestampMonotonic"])
-    except shell.SHELL_ERRORS:
-        services = {}
+    lines.append(tunnel_line(tunnels))
+
     props = services.get(MONITORING_SERVICE, {})
     result = props.get("Result", "?")
     ran = monotonic_to_unix(props.get("ExecMainExitTimestampMonotonic", ""))
@@ -409,6 +485,17 @@ async def send_journal(interaction: discord.Interaction, service: str, lines: in
     await interaction.followup.send(file=file)
 
 
+async def healthchecks_status() -> list[Check] | str | None:
+    """healthchecks.io's checks for /status, the reason they couldn't be read, or ``None`` without an API key."""
+    if not env.HEALTHCHECKS_API_KEY:
+        return None
+    try:
+        return await fetch_checks(env.HEALTHCHECKS_API_KEY)
+    except TimeoutError, aiohttp.ClientError:
+        log.opt(exception=True).warning("Couldn't get the checks from healthchecks.io")
+        return "❔ Couldn't reach healthchecks.io"
+
+
 def status_line(name: str, state: bots.BotState) -> str:
     """Describe a bot for /status: its state, since when, and how often systemd or Docker auto-restarted it."""
     line = f"{STATE_EMOJIS.get(state.state, '❔')} {label(name)} {state.state} ({state.detail})"
@@ -419,12 +506,17 @@ def status_line(name: str, state: bots.BotState) -> str:
     return line
 
 
-def status_view(services: dict[str, bots.BotState], now: int) -> discord.ui.LayoutView:
+def status_view(
+    services: dict[str, bots.BotState], now: int, checks: list[Check] | str | None = None
+) -> discord.ui.LayoutView:
     """Build /status: a row per bot with a 🔄 Restart button next to it, green when all are up, red otherwise.
 
     The buttons are the crash alerts' `AlertButton`s, so they work the same way and keep working after restarts.
+    ``checks`` adds healthchecks.io's view below: its checks, or why they couldn't be read (``None``: no API key).
+    A check that's down makes it red too.
     """
-    all_up = all(state.state == bots.UP for state in services.values())
+    checks_down = isinstance(checks, list) and any(check.status == "down" for check in checks)
+    all_up = all(state.state == bots.UP for state in services.values()) and not checks_down
     container = discord.ui.Container[discord.ui.LayoutView](
         accent_colour=discord.Colour.green() if all_up else discord.Colour.red()
     )
@@ -433,6 +525,10 @@ def status_view(services: dict[str, bots.BotState], now: int) -> discord.ui.Layo
         button = AlertButton("restart", name, label="Restart", emoji="🔄")
         # a `DynamicItem` works as an accessory, it's only typed for both view kinds instead of `LayoutView`
         container.add_item(discord.ui.Section(status_line(name, state), accessory=button))  # ty: ignore[invalid-argument-type]
+    if checks is not None:
+        container.add_item(discord.ui.Separator())
+        lines = [check.line for check in checks] if isinstance(checks, list) else [checks]
+        container.add_item(discord.ui.TextDisplay("### 💓 healthchecks.io\n" + "\n".join(lines or ["no checks"])))
     container.add_item(discord.ui.Separator())
     container.add_item(discord.ui.TextDisplay(f"-# Checked <t:{now}:R> · /vps for the server, /jobs for scheduled jobs"))
     view = discord.ui.LayoutView(timeout=None)
@@ -643,15 +739,15 @@ class Services(commands.Cog):
     @app_commands.command()
     @app_commands.default_permissions(manage_guild=True)
     async def status(self, interaction: discord.Interaction[LalaBot]) -> None:
-        """📊 Show whether each bot is running, since when, and how many times it got auto-restarted."""
+        """📊 Show whether each bot is running, since when, how often it auto-restarted, and healthchecks.io."""
         await interaction.response.defer()
         try:
-            services = await bots.bot_states()
+            services, checks = await asyncio.gather(bots.bot_states(), healthchecks_status())
         except shell.SHELL_ERRORS as error:
             await interaction.followup.send(f"❌ {codeblock(str(error))}")
             return
 
-        await interaction.followup.send(view=status_view(services, int(time.time())))
+        await interaction.followup.send(view=status_view(services, int(time.time()), checks))
 
     @app_commands.command()
     @app_commands.default_permissions(manage_guild=True)
@@ -790,7 +886,7 @@ class Services(commands.Cog):
     @app_commands.command()
     @app_commands.default_permissions(manage_guild=True)
     async def vps(self, interaction: discord.Interaction[LalaBot]) -> None:
-        """🖥️ Show the VPS's health: load, memory, disk, pending updates, failed units, databases and monitoring."""
+        """🖥️ Show the VPS's health: load, RAM, disk, each bot's use, updates, databases, ngrok, monitoring."""
         if sys.platform != "linux":
             await interaction.response.send_message("🛠️ Running in dev, there's no VPS to check.")
             return

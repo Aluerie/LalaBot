@@ -15,19 +15,22 @@ set by `kind` in [ext/utils/const.py](ext/utils/const.py); the commands work the
   or `docker` on its container (and wait until its healthcheck says it's ready).
   LalaBot can only be restarted from Discord: once stopped, nothing could start it back.
 * `/status` — whether each bot is running, since when, and how many times systemd or Docker auto-restarted it,
-  with a 🔄 Restart button next to each bot.
+  with a 🔄 Restart button next to each bot, and healthchecks.io's view of every check
+  (once `HEALTHCHECKS_API_KEY`, a read-only key, is in `.env`).
 * `/tail <service> [lines]` — the latest lines of a bot's journal, right in the chat as a code block.
 * `/journal <service> [lines]` — the latest lines of a bot's journal, as a file.
 * `/grep <service> <pattern> [since]` — search a bot's journal, e.g. every `Traceback` of the last day;
   shows the newest matches and attaches all of them when they don't fit.
 * `/versions` — the commit each bot runs (a container's: its image's revision label), and whether it's behind
   GitHub's `main`; for LalaBot also whether its checkout has local changes or it wasn't restarted since its last commit.
-* `/vps` — the VPS's health: uptime, load, memory, disk, pending updates, whether it needs a reboot,
-  failed systemd units, PostgreSQL clusters and whether the monitoring checks below pass.
+* `/vps` — the VPS's health: uptime, load, memory, disk, each bot's RAM and CPU, the disk space of Docker's images,
+  pending updates, whether it needs a reboot, failed systemd units, PostgreSQL clusters, the ngrok tunnel
+  and whether the monitoring checks below pass.
 * `/reboot` — reboot the VPS after a confirmation button; LalaBot says when it's back and how long it took.
 * `/report [days]` — every bot's uptime, crashes and restarts, and the VPS's reboots, over the last days (7 by default).
   It's also posted to its forum post every Monday at 09:00 UTC, once `WEEKLY_REPORT_THREAD_ID` is set.
-* `/db` — the database's size, connections, biggest tables and its last backup.
+* `/db` — the database's size, connections, biggest tables, queries or transactions running for over a minute,
+  tables waiting for a vacuum, and its last backup.
 * `/jobs [upcoming]` — every bot's scheduled jobs (reminders, birthdays...): how many of each kind, the next ones,
   how the last 24 hours of runs went, and the ones with problems (stuck, overdue, retrying or given up on),
   with ▶️ Retry now, 🧹 Clear or 🗑️ Delete buttons.
@@ -79,6 +82,9 @@ A bot can't report its own crash, so the monitoring lives outside the bots it wa
 * **Disk space and memory** — `vps-resources.timer` runs [scripts/check_resources.sh](scripts/check_resources.sh)
   every 5 minutes, which posts to the same webhook when `/` is 90%+ full or less than 10% of RAM is available,
   reminds every 6 hours while it lasts, and posts again once it's fine.
+* **The ngrok tunnel** — the same timer runs [scripts/check_tunnel.sh](scripts/check_tunnel.sh), which asks
+  the ngrok agent for its tunnel (IreBot's public URL) and posts when it's been down for two checks in a row,
+  reminds every 6 hours, and posts again once it's back.
 * **Updates** — the same timer runs [scripts/check_updates.sh](scripts/check_updates.sh), which posts when security
   updates have been pending for a week (so unattended-upgrades is broken) or the VPS has needed a reboot for a week.
 * **The monitoring itself** — the timer's last step, [scripts/ping_monitoring.sh](scripts/ping_monitoring.sh),
@@ -88,6 +94,8 @@ A bot can't report its own crash, so the monitoring lives outside the bots it wa
 * **Database backups** — after every successful backup LalaBot pings a daily healthchecks.io check
   (`BACKUP_HEALTHCHECK_URL` in `.env`), and pings its `/fail` URL when the daily backup fails.
   So healthchecks.io alerts both on a failed backup and on a day without one.
+* **Old Docker images** — every night at 03:00 UTC LalaBot removes the bots' images no container uses
+  that are older than a day ([ext/cleanup.py](ext/cleanup.py)); ghcr.io keeps them all for a rollback.
 * **LalaBot's Discord status** — every minute LalaBot checks the bots (itself included) and shows the result
   in its status: 🟢 online "All 4 bots up", 🟡 idle while one is (re)starting, 🔴 Do Not Disturb when one is down.
 * **Alert senders** — every kind of alert above posts through the webhook under its own name and avatar

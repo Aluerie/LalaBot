@@ -72,6 +72,7 @@ There are four layers, each catching what the others can't:
 | LalaBot crashes or freezes | systemd (watchdog) → `notify_failure.sh` | 💥 from the script, then ✅ "back up" | ✅ systemd restarts it in 30 s |
 | The whole VPS is down or offline | healthchecks.io: everything stops pinging | healthchecks.io alerts for every check | ❌ I have to look (Oracle console) |
 | Disk ≥ 90% full or < 10% memory available | `check_resources.sh` | ⚠️ in #🦄errors, reminder every 6 h, ✅ when fine | ❌ |
+| The ngrok tunnel (IreBot's public URL) is down for 5+ min | `check_tunnel.sh` | 🌐 in #🦄errors, reminder every 6 h, ✅ when back | usually: `ngrok.service` restarts itself |
 | Security updates not installed for 7 days | `check_updates.sh` | ⚠️ daily until fixed, then ✅ | ❌ |
 | VPS needs a reboot for 7 days | `check_updates.sh` | ⚠️ daily, then ✅ | ❌, use `/reboot` |
 | The monitoring itself breaks (timer, a check, the webhook) | `ping_monitoring.sh` → healthchecks.io | email / healthchecks.io app | ❌ |
@@ -234,7 +235,7 @@ Each message can also choose its own sender name and avatar, so every kind of al
 
 | Avatar | Sender | Posts | From |
 |---|---|---|---|
-| 🚑 | LalaBot · Crashes | 💥 crashed, ✅ back up | `ext/containers.py`, `notify_failure.sh`, `check_recoveries.sh` |
+| 🚑 | LalaBot · Crashes | 💥 crashed, 🌐 tunnel down, ✅ back up | `ext/containers.py`, `notify_failure.sh`, `check_recoveries.sh`, `check_tunnel.sh` |
 | 💾 | LalaBot · Disk & RAM | ⚠️ low, ✅ enough again | `check_resources.sh` |
 | 📦 | LalaBot · Updates | ⚠️ updates or a reboot waiting, ✅ done | `check_updates.sh` |
 | 🗓️ | LalaBot · Jobs | scheduled job problems | `ext/jobs.py` |
@@ -279,6 +280,14 @@ LalaBot's own crash comes from the script instead, in systemd's words:
 - *From:* [scripts/check_resources.sh](../scripts/check_resources.sh), every 5 min.
 - *When:* `/` is ≥ 90% full, or ≤ 10% of RAM is available. Reminds every 6 h while it lasts.
 - *Then:* **✅ The VPS has enough disk space again: …** once it's fine.
+
+#### 🌐 The ngrok tunnel is down
+
+> @error ping 🌐 The ngrok tunnel is down (for 5 min), so IreBot's public URL doesn't work. ngrok.service is active: `journalctl -u ngrok -e`
+
+- *From:* [scripts/check_tunnel.sh](../scripts/check_tunnel.sh), every 5 min. It asks the ngrok agent's local API (`127.0.0.1:4040/api/tunnels`) for its https tunnel.
+- *When:* no tunnel on two checks in a row, so a restart of ngrok doesn't alert. Reminds every 6 h while it lasts.
+- *Then:* **✅ The ngrok tunnel is back: <url>**.
 
 #### 🔐 Security updates stuck
 
@@ -408,7 +417,7 @@ Pushing to `main` in a main bot's repo runs its GitHub Actions workflow, `.githu
 
 1. **`check`**, on GitHub's machine: install the exact locked dependencies, then the linter (Ruff), the format check, the type checker (ty) and the tests (pytest, including the SQL check against a throwaway PostgreSQL); AluBot also imports every extension. A broken commit stops here.
 2. **`build`**, on GitHub's ARM machine (the VPS is ARM too, so no emulation): build the image (its `commits.txt` lists the last 10 commits, for the bot's "is up" post and AluBot's `/bot source`: the image has no `.git`) and push it to **ghcr.io**, GitHub's image registry, as `ghcr.io/aluerie/<bot>:<commit>`. The packages are public, like the repos. Layers that didn't change come from GitHub's build cache.
-3. **`deploy`**, over SSH on the VPS: download this commit's `compose.yml` into the bot's folder (from raw.githubusercontent.com: the folder has no checkout), `docker pull` the new image, tag it `latest` (so `latest` on the VPS is always what's deployed), then `docker compose up -d --wait`: it replaces the container and **waits until the new one is healthy**, so a bot that crashes on startup fails the deploy. Finally it removes this bot's images that are older than a week and unused.
+3. **`deploy`**, over SSH on the VPS: download this commit's `compose.yml` into the bot's folder (from raw.githubusercontent.com: the folder has no checkout), `docker pull` the new image, tag it `latest` (so `latest` on the VPS is always what's deployed), then `docker compose up -d --wait`: it replaces the container and **waits until the new one is healthy**, so a bot that crashes on startup fails the deploy. Finally it removes this bot's images that are older than a week and unused; LalaBot's nightly cleanup also removes the unused ones older than a day, so a busy day of deploys doesn't leave gigabytes behind.
 4. A failed job = a GitHub notification on my phone.
 
 A deploy stops the old container with a `kill` first, so no crash alert. Only one deploy per repo runs at a time. The workflow also runs **weekly** (Monday morning), to pick up the Python base image's security updates. The image's timestamps come from the commit (`SOURCE_DATE_EPOCH`), so a rebuild with an unchanged base image gives the identical image, and the bot isn't restarted for nothing.
@@ -463,6 +472,8 @@ The `ubuntu` user can read the whole journal without `sudo` (it's in the `adm` g
 
 **[ext/containers.py](../ext/containers.py)**: the container watcher (prod only). Follows `docker events` for the bots' containers, records every event in the history file, posts 💥 crash alerts (throttled, with the buttons) and "✅ back up" after 5 healthy minutes. On start it replays the history (so a stop that began before its restart isn't taken for a crash) and catches up with `docker events --since`. The 30-minute throttle lives in memory, so it starts over after LalaBot's restart.
 
+**[ext/cleanup.py](../ext/cleanup.py)**: every night at 03:00 UTC (prod only, before the Monday rebuilds), `docker image prune` per bot: its images (by their `org.opencontainers.image.source` label, like the deploys) that no container uses and that are older than a day. Never other images (the VPN's is built on the VPS and exists nowhere else) and never volumes. ghcr.io keeps every image for a rollback. `/vps` shows how much the unused images take.
+
 **[ext/health.py](../ext/health.py)**: LalaBot's own healthcheck. Every 5 min it pings `HEALTHCHECK_URL`, but only when connected to Discord (`is_ready()` *and* `ws.open`: `is_ready()` alone stays true while discord.py reconnects). Only in prod, so running LalaBot in dev can't hide an outage.
 
 **[ext/presence.py](../ext/presence.py)**: every minute, gets each bot's state and sets LalaBot's Discord status: 🟢 all up, 🟡 something (re)starting, 🔴 something down. Only sends changes (presence updates are rate-limited).
@@ -470,16 +481,16 @@ The `ubuntu` user can read the whole journal without `sudo` (it's in the `adm` g
 **[ext/services.py](../ext/services.py)**: most commands. All owner-only, and hidden from members without Manage Server, so others don't even see them.
 
 - `/restart`, `/start`, `/stop`: `docker …` for a container (then waiting for the healthcheck), `sudo systemctl …` for LalaBot. Reply right away with a spinning loading emoji and a live "started N seconds ago", then edit the reply with the result. `/restart lalabot` just says bye, since it kills itself. `/start` and `/stop` don't offer LalaBot at all: a stopped LalaBot couldn't be started again from Discord.
-- `/status`: each bot's state, since when, how many auto-restarts, as a Components V2 layout: a row per bot with a 🔄 Restart button next to it (the same `AlertButton` as the crash alerts), in a green container when all are up and red otherwise.
+- `/status`: each bot's state, since when, how many auto-restarts, as a Components V2 layout: a row per bot with a 🔄 Restart button next to it (the same `AlertButton` as the crash alerts), in a green container when all are up and red otherwise. With `HEALTHCHECKS_API_KEY` (a read-only key) it adds healthchecks.io's own view of every check ([ext/utils/healthchecks.py](../ext/utils/healthchecks.py)), and a check that's down turns it red too.
 - `/tail`, `/journal`: the journal as a code block, or as a file.
 - `/grep <bot> <pattern> [since]`: search a bot's journal (`journalctl --grep`). Shows the newest matches, and attaches all of them as a file when they don't fit.
 - `/versions`: per bot, the commit it runs and warnings when it's behind GitHub's `main`. A container's commit is its image's label, with the title and the count of newer commits from GitHub's compare API (`compare/<commit>...main`, no token needed for public repos); LalaBot's own is its checkout's (after `git fetch`), also warning about local edits or a bot not restarted since the commit.
-- `/vps`: uptime, load, memory, disk, pending updates, reboot needed, failed systemd units, PostgreSQL clusters, and whether the last monitoring run succeeded.
+- `/vps`: uptime, load, memory, disk, each bot's RAM and CPU (`docker stats`, and systemd's `MemoryCurrent` for LalaBot), the disk space of Docker's images and how much of it is unused, pending updates, reboot needed, failed systemd units, PostgreSQL clusters, the ngrok tunnel, and whether the last monitoring run succeeded.
 - `/reboot`: see the walkthrough above (`ConfirmReboot` view, the marker file, the `on_ready` listener).
 - `/alertwebhook`: creates LalaBot's webhook in the current channel and saves its URL to `~/LalaBot/state/alert-webhook-url` (the old one is kept as `.old`).
 - `AlertButton`: handles the buttons under 💥 alerts. It's a discord.py `DynamicItem`: instead of belonging to a message LalaBot sent, it matches any button whose ID looks like `alert:<restart|tail|journal>:<bot>`, so buttons on old alerts keep working after restarts.
 
-**[ext/backup.py](../ext/backup.py)**: the daily backup and `/backup` (see the walkthrough), and `/db`: database size, PostgreSQL version and uptime, connections out of `max_connections` (⚠️ at 80%) with a per-bot breakdown, the 5 biggest tables, and a link to the last backup. Runs `psql` and `pg_dump` as `ubuntu`.
+**[ext/backup.py](../ext/backup.py)**: the daily backup and `/backup` (see the walkthrough), and `/db`: database size, PostgreSQL version and uptime, connections out of `max_connections` (⚠️ at 80%) with a per-bot breakdown, the 5 biggest tables, queries running or transactions left open for over a minute (a stuck handler, or a pool connection never given back), tables with more dead rows than autovacuum's trigger, and a link to the last backup. Runs `psql` and `pg_dump` as `ubuntu`.
 
 **[ext/jobs.py](../ext/jobs.py)**: `/jobs [upcoming]`: the bots' scheduled jobs from `shared.scheduler` (how it works: `docs/scheduler.md` in the shared repo). It finds every schema with a `scheduled_jobs` table, so a new bot that uses the scheduler shows up by itself. Per bot: jobs per kind and the next few (AluBot's users as mentions, which don't ping). Then the problems: ⏳ overdue by 5+ min and unclaimed (the bot is down or the handler isn't loaded), 🧊 claimed for 10+ min (a hanging handler), 🔁 retrying after a failure, ❌ an occurrence given up on (its last error line). It's a Components V2 layout (orange when something's wrong), and problems get a button (`JobButton`, a `DynamicItem`, so it works after restarts): ▶️ Retry now (sets `retry_at = now()`, the bot picks it up on its next poll), 🧹 Clear (forgets the error of a given-up occurrence), 🗑️ Delete (asks first). The buttons only change jobs no bot has claimed (`claimed_at is null`): a bot keeps its claimed jobs in memory, and changing those under it could make it run them twice. So 🧊 stuck jobs get no button. Per bot it also shows how the last 24 hours of runs went (`scheduled_job_runs`: done, failed, gave up...). In prod, a loop checks every 5 min and posts *new* problems through the alerts webhook with a button per problem: each problem is reported once while it lasts, a retrying job only from its second failure (one failure is often a blip the retry fixes), and one-off jobs that were given up on (and so deleted) are found in the history. What was reported, and up to when, is saved in `job-alerts.json`, so a restart neither repeats the open problems nor misses what happened while LalaBot was down (it looks back up to a day).
 
@@ -505,7 +516,7 @@ The `ubuntu` user can read the whole journal without `sudo` (it's in the `adm` g
 
 **[ext/utils/forum.py](../ext/utils/forum.py)**: `get_thread()`: fetch a forum post by ID (archived posts aren't cached, so it fetches).
 
-**[.env.example](../.env.example)**: what `.env` needs: `DISCORD_TOKEN`, `HEALTHCHECK_URL`, `BACKUP_HEALTHCHECK_URL`, `WEBHOOK_SPAM`, `LOG_LEVEL` (read by [settings.py](../settings.py)).
+**[.env.example](../.env.example)**: what `.env` needs: `DISCORD_TOKEN`, `HEALTHCHECK_URL`, `BACKUP_HEALTHCHECK_URL`, `HEALTHCHECKS_API_KEY`, `WEBHOOK_SPAM`, `LOG_LEVEL` (read by [settings.py](../settings.py)).
 
 ### 🧾 The systemd units
 
@@ -518,7 +529,8 @@ The `ubuntu` user can read the whole journal without `sudo` (it's in the `adm` g
 1. `check_resources.sh`
 2. `check_recoveries.sh`
 3. `check_updates.sh`
-4. `ping_monitoring.sh`
+4. `check_tunnel.sh`
+5. `ping_monitoring.sh`
 
 A failing step skips the later ones, so a broken check stops the monitoring ping, and healthchecks.io then tells me.
 
@@ -540,6 +552,8 @@ All are plain POSIX `sh` (run with `/bin/sh`, which is `dash` on Ubuntu), run as
 
 **[scripts/check_updates.sh](../scripts/check_updates.sh)**: security updates (`apt list --upgradable`, lines from a `-security` source) pending for 7+ days, and `/var/run/reboot-required` older than 7 days. Alert, remind daily, "✅" when resolved.
 
+**[scripts/check_tunnel.sh](../scripts/check_tunnel.sh)**: the ngrok tunnel, from the agent's local API. Alerts when it's been down on two checks in a row, reminds every 6 h, "✅ back" when it is.
+
 **[scripts/ping_monitoring.sh](../scripts/ping_monitoring.sh)**: the last step. Checks the webhook still exists: a `GET` on a webhook URL only describes it, and 401/404 mean deleted or a changed token. If it's gone or the URL file is missing, pings `/fail` with the reason; otherwise pings the "VPS monitoring" check.
 
 **[scripts/check_monitoring.sh](../scripts/check_monitoring.sh)**: **not** automatic. I run it with `make monitoring` to see a ✔/✘ checklist:
@@ -548,6 +562,7 @@ All are plain POSIX `sh` (run with `/bin/sh`, which is `dash` on Ubuntu), run as
 - for each container: started by compose from its repo, `restart: unless-stopped`, has a healthcheck, logs to journald, its old unit masked
 - every bot's `HEALTHCHECK_URL` is set
 - the timer is linked, running, and its last run succeeded
+- `ngrok.service` runs and its tunnel is up
 - the monitoring and backup healthcheck URLs are set
 - the webhook file exists, LalaBot may use Docker, and `curl` is installed
 
@@ -685,7 +700,7 @@ Everything below follows from that.
 
 ## 🕳️ What's not covered
 
-- **ngrok**: IreBot's public URL runs through an ngrok tunnel (a systemd service on the VPS) that nothing watches. If it drops, IreBot's web pages (e.g. the OAuth links) break while its healthcheck stays green. It's in IreBot's TODO.md.
+- **ngrok's side of the tunnel**: `check_tunnel.sh` sees whether the agent on the VPS has its tunnel, not whether the public URL works from outside (an outage at ngrok, or the free plan's limits). Checking that from the VPS would spend the free plan's requests every 5 minutes.
 - **Twitch problems behind connected sockets**: IreBot's healthcheck only sees that its conduit websockets are connected. An expired token or a broken EventSub subscription can leave them connected while no events arrive, and nothing notices until a command or alert doesn't work.
 - **Container events while both LalaBot and Docker restart**: the Docker daemon keeps events only in memory, so a crash right before a Docker restart, while LalaBot is down, is lost. healthchecks.io still reports a bot that stays down. The same goes for the containers' stops during a reboot (see `/reboot`).
 - **healthchecks.io or Discord being down**: then I don't get the alerts that go through them.
