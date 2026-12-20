@@ -1,5 +1,7 @@
 # Copyright (C) 2020-present, Irene Adler 💜 (@Aluerie).
 # Licensed under MPL-2.0, see the LICENSE file for details.
+"""LalaBot's entry point (`python main.py`, run by lalabot.service): the bot, its command tree and its start."""
+
 from __future__ import annotations
 
 import asyncio
@@ -99,6 +101,8 @@ class LalaTree(app_commands.CommandTree["LalaBot"]):
 
 
 class LalaBot(commands.Bot):
+    """The bot: loads the extensions, keeps systemd's watchdog fed and logs who used which command."""
+
     def __init__(self) -> None:
         intents = discord.Intents(
             guilds=True,
@@ -118,6 +122,7 @@ class LalaBot(commands.Bot):
         self.announced_ready: bool = False
 
     async def on_ready(self) -> None:
+        """Log the login, and announce in #spam that LalaBot is up the first time only."""
         log.info("Logged in as {}", self.user)
         # `on_ready` also fires after reconnects: announce only the first one
         if is_systemd_service() and not self.announced_ready:
@@ -138,10 +143,11 @@ class LalaBot(commands.Bot):
             log.opt(exception=True).warning("Failed to announce that LalaBot is ready")
 
     async def on_interaction(self, interaction: discord.Interaction) -> None:
-        # Who did what: the trail of every slash command and button, restarts and reboots included.
+        """Log who did what: the trail of every slash command and button, restarts and reboots included."""
         log.info("{} ({}) used {}", interaction.user, interaction.user.id, describe_interaction(interaction))
 
     async def on_command(self, ctx: commands.Context[LalaBot]) -> None:
+        """Log who used which `@LalaBot` command, like ``on_interaction`` does for slash commands."""
         log.info("{} ({}) used @LalaBot {}", ctx.author, ctx.author.id, ctx.message.content)
 
     @override
@@ -164,6 +170,7 @@ class LalaBot(commands.Bot):
 
 
 async def run_bot() -> None:
+    """Set up logging, then run LalaBot until it's stopped."""
     setup_logging(env.LOG_LEVEL)
     async with LalaBot() as bot:
         await bot.start(env.DISCORD_TOKEN)

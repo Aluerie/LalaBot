@@ -1,5 +1,11 @@
 # Copyright (C) 2020-present, Irene Adler 💜 (@Aluerie).
 # Licensed under MPL-2.0, see the LICENSE file for details.
+"""`/report` and the weekly report: every bot's uptime, crashes and restarts, and the VPS's reboots.
+
+systemd services are summed up from systemd's own messages in the journal,
+containers from the events LalaBot records for them (`ext.utils.container_events`).
+"""
+
 from __future__ import annotations
 
 import datetime as dt
@@ -255,6 +261,7 @@ class Report(commands.Cog):
     # Runs daily, but only posts on Mondays: `tasks.loop` has no weekly schedule.
     @tasks.loop(time=dt.time(hour=9, tzinfo=dt.UTC))
     async def weekly_report(self) -> None:
+        """Post the report of the last 7 days to its post in the bot-feeds forum, on Mondays."""
         if dt.datetime.now(dt.UTC).weekday() != 0 or const.WEEKLY_REPORT_THREAD_ID is None:
             return
         # An exception would stop the loop for good, so log it and try again next week instead.

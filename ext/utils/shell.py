@@ -1,5 +1,7 @@
 # Copyright (C) 2020-present, Irene Adler 💜 (@Aluerie).
 # Licensed under MPL-2.0, see the LICENSE file for details.
+"""Running programs: with a timeout, their output captured, and without systemd's notify variables."""
+
 from __future__ import annotations
 
 import asyncio

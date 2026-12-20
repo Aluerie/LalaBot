@@ -92,6 +92,7 @@ class ErrorAlertSink:
         return True
 
     def __call__(self, message: Message) -> None:
+        """Take a record from loguru and post it in the background, unless ``should_send`` says no."""
         record = message.record
         if not self.should_send(record):
             return

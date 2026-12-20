@@ -1,5 +1,7 @@
 # Copyright (C) 2020-present, Irene Adler 💜 (@Aluerie).
 # Licensed under MPL-2.0, see the LICENSE file for details.
+"""Constants: the bots on the VPS, Discord IDs (owner, roles, forum posts), emotes and LalaBot's state folder."""
+
 from pathlib import Path
 from typing import Literal, NamedTuple
 
@@ -24,6 +26,8 @@ WEEKLY_REPORT_THREAD_ID: int | None = 1575370722312720535
 
 # VPS
 class Service(NamedTuple):
+    """A bot on the VPS, as ``SERVICES`` lists it."""
+
     emoji: str
     """Shown next to the service's name in command options and replies."""
     folder: str

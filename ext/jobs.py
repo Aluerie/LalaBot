@@ -537,6 +537,7 @@ class Jobs(commands.Cog):
 
     @tasks.loop(minutes=ALERT_CHECK_MINUTES)
     async def alert_about_problems(self) -> None:
+        """Check the bots' jobs for new problems every few minutes; see ``check_for_problems``."""
         # An exception would stop the loop for good, so log it and try again next time instead.
         try:
             await self.check_for_problems()

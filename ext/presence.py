@@ -1,5 +1,7 @@
 # Copyright (C) 2020-present, Irene Adler 💜 (@Aluerie).
 # Licensed under MPL-2.0, see the LICENSE file for details.
+"""LalaBot's Discord status: green, yellow or red, by whether the bots are up."""
+
 from __future__ import annotations
 
 from typing import TYPE_CHECKING, override
@@ -59,6 +61,7 @@ class Presence(commands.Cog):
 
     @tasks.loop(minutes=1)
     async def update_presence(self) -> None:
+        """Check the bots and update LalaBot's status when the result changed."""
         # An exception would stop the loop for good, so show it in the status and try again next minute.
         try:
             presence = await bots_presence()

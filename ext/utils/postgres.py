@@ -1,5 +1,7 @@
 # Copyright (C) 2020-present, Irene Adler 💜 (@Aluerie).
 # Licensed under MPL-2.0, see the LICENSE file for details.
+"""Queries on the bots' database through the `psql` CLI."""
+
 from __future__ import annotations
 
 from . import const, shell

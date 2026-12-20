@@ -1,5 +1,7 @@
 # Copyright (C) 2020-present, Irene Adler 💜 (@Aluerie).
 # Licensed under MPL-2.0, see the LICENSE file for details.
+"""The posts (threads) of the bot-feeds forum, where LalaBot posts its backups and reports."""
+
 from __future__ import annotations
 
 from typing import TYPE_CHECKING

@@ -1,5 +1,7 @@
 # Copyright (C) 2020-present, Irene Adler 💜 (@Aluerie).
 # Licensed under MPL-2.0, see the LICENSE file for details.
+"""`/backup` and `/db`: the daily dump of the bots' database to its post in the bot-feeds forum, and its health."""
+
 from __future__ import annotations
 
 import asyncio
@@ -121,6 +123,7 @@ class Backup(commands.Cog):
         self.daily_backup.cancel()
 
     async def get_backup_thread(self) -> discord.Thread:
+        """Get the backups post of the bot-feeds forum."""
         return await get_thread(self.bot, const.DATABASE_BACKUP_THREAD_ID)
 
     async def send_backup(self) -> None:
@@ -138,6 +141,7 @@ class Backup(commands.Cog):
 
     @tasks.loop(time=dt.time(hour=18, minute=5, tzinfo=dt.UTC))
     async def daily_backup(self) -> None:
+        """Back up the database; a failure pings the error role in the backups post and fails the healthcheck."""
         # An exception would stop the loop for good, so report it and wait for tomorrow instead.
         try:
             await self.send_backup()

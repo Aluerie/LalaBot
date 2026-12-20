@@ -1,5 +1,10 @@
 # Copyright (C) 2020-present, Irene Adler 💜 (@Aluerie).
 # Licensed under MPL-2.0, see the LICENSE file for details.
+"""Syncing the slash commands with Discord: on start when they changed, or by hand with `@LalaBot sync`.
+
+Also answers the errors of `@LalaBot` commands.
+"""
+
 from __future__ import annotations
 
 import asyncio
@@ -80,6 +85,8 @@ def changed_commands(local: Iterable[dict[str, Any]], remote: Iterable[dict[str,
 
 
 class Cmd(commands.Cog):
+    """Keeps Discord's copy of the slash commands in sync with LalaBot's, and answers `@LalaBot` command errors."""
+
     def __init__(self, bot: LalaBot) -> None:
         self.bot: LalaBot = bot
         self.autosync_task: asyncio.Task[None] | None = None
@@ -115,6 +122,7 @@ class Cmd(commands.Cog):
     @commands.command()
     @commands.is_owner()
     async def sync(self, ctx: commands.Context[LalaBot]) -> None:
+        """Sync the slash commands with Discord by hand, for when the autosync failed or missed a change."""
         synced = await ctx.bot.tree.sync()
         log.info("Synced {} slash commands", len(synced))
         text = f"synced {len(synced)} slash commands {const.HU_EMOTE}"
@@ -127,6 +135,7 @@ class Cmd(commands.Cog):
 
     @commands.Cog.listener()
     async def on_command_error(self, ctx: commands.Context[LalaBot], error: commands.CommandError) -> None:
+        """Answer the user's mistakes in `@LalaBot` commands; log anything else as an error."""
         if isinstance(error, commands.CommandNotFound):
             # manual list, but whatever.
             await ctx.send(f"{const.HU_EMOTE} Use slash commands!")

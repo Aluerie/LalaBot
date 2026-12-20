@@ -1,5 +1,10 @@
 # Copyright (C) 2020-present, Irene Adler 💜 (@Aluerie).
 # Licensed under MPL-2.0, see the LICENSE file for details.
+"""The owner-only commands for the bots and the VPS: start, stop, restart, status, journals, versions, reboot.
+
+Also the buttons under the crash alerts and /status (`AlertButton`).
+"""
+
 from __future__ import annotations
 
 import asyncio
@@ -279,6 +284,7 @@ class ConfirmReboot(discord.ui.View):
 
     @discord.ui.button(label="Reboot", emoji="🔁", style=discord.ButtonStyle.danger)
     async def reboot(self, interaction: discord.Interaction, _button: discord.ui.Button[ConfirmReboot]) -> None:
+        """Reboot the VPS, leaving a marker so LalaBot says "back up" in this channel after the boot."""
         self.stop()
         log.info("Rebooting the VPS, as {} confirmed", interaction.user)
         await interaction.response.edit_message(content="🔁 Rebooting the VPS, back in a minute or two.", view=None)
@@ -295,6 +301,7 @@ class ConfirmReboot(discord.ui.View):
 
     @discord.ui.button(label="Cancel", style=discord.ButtonStyle.secondary)
     async def cancel(self, interaction: discord.Interaction, _button: discord.ui.Button[ConfirmReboot]) -> None:
+        """Don't reboot, and drop the buttons."""
         self.stop()
         log.info("Not rebooting the VPS: cancelled")
         await interaction.response.edit_message(content="👌 Not rebooting.", view=None)
@@ -805,6 +812,7 @@ class Services(commands.Cog):
 
     @commands.Cog.listener()
     async def on_ready(self) -> None:
+        """Say "back up" in the channel /reboot was used in, with how long the reboot took."""
         # `on_ready` also fires after reconnects, but the marker is gone after the first time.
         if (marker := pop_reboot_marker()) is None:
             return

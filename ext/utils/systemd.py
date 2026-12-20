@@ -1,5 +1,7 @@
 # Copyright (C) 2020-present, Irene Adler 💜 (@Aluerie).
 # Licensed under MPL-2.0, see the LICENSE file for details.
+"""systemd: reading services' properties, `sd_notify` (ready and watchdog), and stopping cleanly on SIGTERM."""
+
 from __future__ import annotations
 
 import asyncio

@@ -1,5 +1,7 @@
 # Copyright (C) 2020-present, Irene Adler 💜 (@Aluerie).
 # Licensed under MPL-2.0, see the LICENSE file for details.
+"""The heartbeat: a healthchecks.io ping every 5 minutes while LalaBot is connected, so an outage gets noticed."""
+
 from __future__ import annotations
 
 from typing import TYPE_CHECKING, override
@@ -51,6 +53,7 @@ class Health(commands.Cog):
 
     @tasks.loop(minutes=5)
     async def ping_loop(self) -> None:
+        """Ping healthchecks.io, but only while connected to Discord: a disconnected LalaBot should look down."""
         if not env.HEALTHCHECK_URL or self.session is None:
             return
         # `is_ready()` stays True while discord.py reconnects, so also require a live gateway connection.
