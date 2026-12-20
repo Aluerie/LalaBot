@@ -150,6 +150,7 @@ class Containers(commands.Cog):
         for action, label, emoji in (("restart", "Restart", "🔄"), ("tail", "Tail", "📓"), ("journal", "Journal", "📁")):
             view.add_item(AlertButton(action, name, label=label, emoji=emoji))
         await send_alert(self.bot, content, view, ping=True)
+        log.info("Posted a crash alert for %s: %s", name, reason)
         self.last_sent[name] = time.time()
         self.suppressed[name] = 0
 
@@ -175,6 +176,7 @@ class Containers(commands.Cog):
             except discord.HTTPException, OSError:
                 log.warning("Couldn't post that %s is back up", name, exc_info=True)
                 continue
+            log.info("Posted that %s is back up", name)
             del self.last_failure[name]
             self.suppressed[name] = 0  # reported now: the next crash alert shouldn't count them again
 
