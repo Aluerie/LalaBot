@@ -26,7 +26,7 @@ HELP_SCRIPT = \
 		} \
 	}
 
-help:  # Show this help
+help:  # ❓ Show this help
 	$(HELP_SCRIPT)
 
 
@@ -34,13 +34,13 @@ help:  # Show this help
 
 .PHONY: db
 .SILENT: db
-db:  # Start the dev PostgreSQL (dev-db/compose.yml)
+db:  # 🐘 Start the dev PostgreSQL (dev-db/compose.yml)
 	docker compose -f dev-db/compose.yml up -d --wait
 
 
 .PHONY: db-down
 .SILENT: db-down
-db-down:  # Stop the dev PostgreSQL (the data stays)
+db-down:  # 🛑 Stop the dev PostgreSQL (the data stays)
 	docker compose -f dev-db/compose.yml down
 
 
@@ -48,11 +48,29 @@ db-down:  # Stop the dev PostgreSQL (the data stays)
 
 .PHONY: scp
 .SILENT: scp
-scp:  # Copy .env to the VPS
+scp:  # 📤 Copy .env to the VPS
 	scp .env $(VPS):~/LalaBot/.env
 
 
 .PHONY: monitoring
 .SILENT: monitoring
-monitoring:  # Check every bot's outage alerts setup on the VPS
+monitoring:  # 🚨 Check every bot's outage alerts setup on the VPS
 	ssh $(VPS) sh LalaBot/scripts/check_monitoring.sh
+
+
+.PHONY: logs
+.SILENT: logs
+logs:  # 📜 Follow the bot's log on the VPS live (Ctrl+C to stop)
+	ssh -t $(VPS) journalctl -u lalabot -f
+
+
+.PHONY: status
+.SILENT: status
+status:  # 🩺 Show whether the bot's systemd service is running on the VPS
+	ssh $(VPS) systemctl status lalabot --no-pager
+
+
+.PHONY: restart
+.SILENT: restart
+restart:  # 🔄 Restart the bot's systemd service on the VPS
+	ssh -t $(VPS) sudo systemctl restart lalabot
