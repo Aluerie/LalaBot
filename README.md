@@ -24,10 +24,11 @@ set by `kind` in [ext/utils/const.py](ext/utils/const.py); the commands work the
 * `/versions` — the commit each bot runs (a container's: its image's revision label), and whether it's behind
   GitHub's `main`; for LalaBot also whether its checkout has local changes or it wasn't restarted since its last commit.
 * `/vps` — the VPS's health: uptime, load, memory, disk, each bot's RAM and CPU, the disk space of Docker's images,
-  pending updates, whether it needs a reboot, failed systemd units, PostgreSQL clusters, the ngrok tunnel
+  pending updates (the security ones and, by name, the ones waiting for `sudo apt upgrade`), whether it needs a reboot, failed systemd units, PostgreSQL clusters, the ngrok tunnel
   and whether the monitoring checks below pass.
 * `/reboot` — reboot the VPS after a confirmation button; LalaBot says when it's back and how long it took.
-* `/report [days]` — every bot's uptime, crashes and restarts, and the VPS's reboots, over the last days (7 by default).
+* `/report [days]` — every bot's uptime, crashes and restarts, and the VPS's reboots, over the last days (7 by default),
+  and the updates waiting for `sudo apt upgrade`.
   It's also posted to its forum post every Monday at 09:00 UTC, once `WEEKLY_REPORT_THREAD_ID` is set.
 * `/db` — the database's size, connections, biggest tables, queries or transactions running for over a minute,
   tables waiting for a vacuum, and its last backup.
@@ -87,6 +88,8 @@ A bot can't report its own crash, so the monitoring lives outside the bots it wa
   reminds every 6 hours, and posts again once it's back.
 * **Updates** — the same timer runs [scripts/check_updates.sh](scripts/check_updates.sh), which posts when security
   updates have been pending for a week (so unattended-upgrades is broken) or the VPS has needed a reboot for a week.
+  unattended-upgrades installs only security updates: Docker, ngrok and Ubuntu's other updates wait for a manual
+  `sudo apt upgrade`, which the weekly report lists by name every Monday.
 * **The monitoring itself** — the timer's last step, [scripts/ping_monitoring.sh](scripts/ping_monitoring.sh),
   pings a healthchecks.io check whose URL lives on the VPS in `~/LalaBot/state/monitoring-healthcheck-url`.
   A failed step skips it, and it pings `/fail` when the Discord webhook is gone, so a broken timer, check or webhook
@@ -94,8 +97,11 @@ A bot can't report its own crash, so the monitoring lives outside the bots it wa
 * **Database backups** — after every successful backup LalaBot pings a daily healthchecks.io check
   (`BACKUP_HEALTHCHECK_URL` in `.env`), and pings its `/fail` URL when the daily backup fails.
   So healthchecks.io alerts both on a failed backup and on a day without one.
-* **Old Docker images** — every night at 03:00 UTC LalaBot removes the bots' images no container uses
-  that are older than a day ([ext/cleanup.py](ext/cleanup.py)); ghcr.io keeps them all for a rollback.
+* **Housekeeping** — every night at 03:00 UTC LalaBot removes the bots' images no container uses
+  that are older than a day ([ext/cleanup.py](ext/cleanup.py)); ghcr.io keeps the last 10 for a rollback.
+  On the 1st of every month it also rebuilds the VPN's image (built on the VPS, so nothing else updates it) on the newest
+  Alpine and Go, and goes back to the old image if the VPN doesn't come up. Dependabot opens a monthly pull request
+  with LalaBot's package and GitHub Actions updates.
 * **LalaBot's Discord status** — every minute LalaBot checks the bots (itself included) and shows the result
   in its status: 🟢 online "All 4 bots up", 🟡 idle while one is (re)starting, 🔴 Do Not Disturb when one is down.
 * **Alert senders** — every kind of alert above posts through the webhook under its own name and avatar

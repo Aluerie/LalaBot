@@ -1,14 +1,19 @@
 # Copyright (C) 2020-present, Irene Adler 💜 (@Aluerie).
 # Licensed under MPL-2.0, see the LICENSE file for details.
-"""The daily cleanup of the bots' Docker images that no container uses anymore.
+"""The nightly housekeeping on the VPS: the bots' unused Docker images, and the VPN's monthly rebuild.
 
 Every deploy pulls a new image of its bot (400-700 MB) and the old one stays behind. The deploys prune their own bot's
 unused images too, but only those older than a week, so a busy day of deploys piled up 6 GB. ghcr.io keeps every
 commit's image, so a rollback pulls it again: on the VPS only the images in use are needed.
+
+The VPN (AmneziaWG) is the one image built on the VPS itself, from ``~/amneziawg`` (no registry has an arm64 one), so
+nothing else ever updates it. Once a month it's rebuilt on the newest Alpine and Go base images (their tags float on
+the patch version), the container is recreated, and if ``awg0`` doesn't come up the old image goes back.
 """
 
 from __future__ import annotations
 
+import asyncio
 import datetime as dt
 import re
 from typing import TYPE_CHECKING, override
@@ -59,6 +64,70 @@ def reclaimed(output: str) -> str:
     return match[1] if match else "?"
 
 
+# The VPN: its compose project (built on the VPS, see the module's docstring), image, container and interface.
+VPN_COMPOSE_FILE = "/home/ubuntu/amneziawg/compose.yaml"
+VPN_IMAGE = "amneziawg:local"
+# The image before the last rebuild, kept for a manual rollback: `docker tag amneziawg:previous amneziawg:local`, then
+# `docker compose up -d` in ~/amneziawg.
+VPN_PREVIOUS_IMAGE = "amneziawg:previous"
+VPN_CONTAINER = "amneziawg"
+VPN_INTERFACE = "awg0"
+# The day of the month the VPN is rebuilt: recreating its container drops the tunnels for a few seconds.
+VPN_REBUILD_DAY = 1
+# How long the new container gets to bring its interface up before the old image goes back.
+VPN_START_SECONDS = 15
+
+
+def vpn_compose(*args: str) -> tuple[str, ...]:
+    """A ``docker compose`` command for the VPN's project."""
+    return ("docker", "compose", "--file", VPN_COMPOSE_FILE, *args)
+
+
+async def image_id(image: str) -> str | None:
+    """The ID of a local image, or ``None`` when there's no such image."""
+    returncode, output = await shell.run("docker", "image", "inspect", "--format={{.Id}}", image)
+    return output.strip() if returncode == 0 else None
+
+
+async def vpn_is_up() -> bool:
+    """Whether the VPN container runs and its interface listens (``awg show`` fails when the interface is missing)."""
+    returncode, output = await shell.run("docker", "exec", VPN_CONTAINER, "awg", "show", VPN_INTERFACE, "listening-port")
+    return returncode == 0 and output.strip().isdigit()
+
+
+async def rebuild_vpn() -> str:
+    """Rebuild the VPN's image on the newest base images and recreate its container; returns what happened.
+
+    When the new container doesn't bring its interface up, the old image is tagged back and the container recreated
+    from it, and ``RuntimeError`` says so. Otherwise the old image stays as ``VPN_PREVIOUS_IMAGE``.
+    """
+    old = await image_id(VPN_IMAGE)
+    # `--pull` gets the newest `alpine:3.24` and `golang:1.27-alpine3.24`, `--no-cache` the newest Alpine packages
+    await shell.run_checked(*vpn_compose("build", "--pull", "--no-cache"), timeout=900)
+    new = await image_id(VPN_IMAGE)
+    if new == old:
+        return "unchanged"
+    await shell.run_checked(*vpn_compose("up", "--detach"), timeout=120)
+    await asyncio.sleep(VPN_START_SECONDS)
+    if not await vpn_is_up():
+        if old is None:
+            msg = "The rebuilt VPN doesn't come up, and there's no old image to go back to"
+            raise RuntimeError(msg)
+        await shell.run_checked("docker", "tag", old, VPN_IMAGE)
+        await shell.run_checked(*vpn_compose("up", "--detach"), timeout=120)
+        msg = f"The rebuilt VPN didn't bring {VPN_INTERFACE} up, so it's back on the old image (up: {await vpn_is_up()})"
+        raise RuntimeError(msg)
+    if old is not None:
+        # the image tagged `previous` until now has no tag left after this, so it goes
+        older = await image_id(VPN_PREVIOUS_IMAGE)
+        await shell.run_checked("docker", "tag", old, VPN_PREVIOUS_IMAGE)
+        if older is not None and older != old:
+            await shell.run("docker", "image", "rm", older)
+    # the build's layers (the Go toolchain is most of them): the next rebuild uses `--no-cache` anyway
+    await shell.run("docker", "builder", "prune", "--all", "--force", timeout=300)
+    return "rebuilt and recreated"
+
+
 async def prune_images() -> dict[str, str]:
     """Remove every bot's unused images older than a day; returns the space freed per bot."""
     return {
@@ -69,7 +138,7 @@ async def prune_images() -> dict[str, str]:
 
 
 class Cleanup(commands.Cog):
-    """Removes the bots' Docker images that no container uses anymore, every night (prod only)."""
+    """Removes the bots' unused Docker images every night, and rebuilds the VPN's image once a month (prod only)."""
 
     def __init__(self, bot: LalaBot) -> None:
         self.bot: LalaBot = bot
@@ -85,14 +154,23 @@ class Cleanup(commands.Cog):
 
     @tasks.loop(time=CLEANUP_TIME)
     async def daily_cleanup(self) -> None:
-        """Prune the bots' old images; /vps shows how much space the unused ones take."""
+        """Prune the bots' old images (/vps shows how much space the unused ones take); rebuild the VPN monthly."""
         # An exception would stop the loop for good, so log it (and #errors gets it) and try again tomorrow.
         try:
             freed = await prune_images()
         except Exception:
             log.exception("Pruning the bots' old Docker images failed")
+        else:
+            log.info("Pruned the bots' unused images: {}", ", ".join(f"{name} {size}" for name, size in freed.items()))
+
+        if dt.datetime.now(dt.UTC).day != VPN_REBUILD_DAY:
             return
-        log.info("Pruned the bots' unused images: {}", ", ".join(f"{name} {size}" for name, size in freed.items()))
+        try:
+            result = await rebuild_vpn()
+        except Exception:
+            log.exception("The VPN's monthly rebuild failed")
+        else:
+            log.info("The VPN's monthly rebuild: {}", result)
 
 
 async def setup(bot: LalaBot) -> None:

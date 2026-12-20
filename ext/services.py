@@ -25,7 +25,7 @@ from discord.ext import commands
 
 from settings import env
 
-from .utils import bots, const, shell
+from .utils import apt, bots, const, shell
 from .utils.alerts import ALERTS_WEBHOOK_URL_FILE
 from .utils.healthchecks import Check, fetch_checks
 from .utils.logs import prefixed_logger
@@ -215,12 +215,7 @@ async def vps_health_lines() -> list[str]:  # ruff: ignore[too-many-locals]
     if upgradable is None:
         lines.append("❔ Updates: `apt list` failed")
     else:
-        packages = [line for line in upgradable.splitlines() if "/" in line]
-        security = sum("-security" in line for line in packages)
-        # Security updates waiting for tonight's unattended-upgrades run are normal, so they get an info sign only.
-        lines.append(
-            f"{'✅' if not security else '🔹'} Updates: {security} security, {len(packages) - security} other pending"
-        )
+        lines.extend(apt.updates_lines(*apt.parse_upgradable(upgradable)))
     lines.append(reboot_line())
 
     if failed_units is None:

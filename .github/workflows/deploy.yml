@@ -53,6 +53,7 @@ jobs:
             set -e
             cd ./LalaBot
             git pull --ff-only
-            ~/.local/bin/uv sync --locked --no-dev
+            # no cache: a deploy downloads LalaBot's few packages again rather than piling up every old version
+            ~/.local/bin/uv sync --locked --no-dev --no-cache
             sudo systemctl daemon-reload
             sudo systemctl restart lalabot.service

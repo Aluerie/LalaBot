@@ -1,0 +1,21 @@
+# One pull request a month with every update: the Python packages in uv.lock and the GitHub Actions (pinned by commit
+# SHA, which Dependabot keeps pinned). Merging it deploys, after the checks pass.
+version: 2
+
+multi-ecosystem-groups:
+  dependencies:
+    schedule:
+      interval: "monthly"
+    commit-message:
+      prefix: "⬆️"
+
+updates:
+  - package-ecosystem: "uv"
+    directory: "/"
+    patterns: ["*"]
+    multi-ecosystem-group: "dependencies"
+
+  - package-ecosystem: "github-actions"
+    directory: "/"
+    patterns: ["*"]
+    multi-ecosystem-group: "dependencies"
