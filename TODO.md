@@ -84,7 +84,8 @@ failures and given-up ones over the week, from `outcome` counts grouped by `kind
 * [ ] Review everything and file by file
 * [ ] Docstrings
 * [ ] Emoji double check
-* [ ] Maybe write Claude.md ? Would it be useful ?
+* [x] Maybe write Claude.md ? Would it be useful ? Done on 2026-12-20: every repo has one (commands, deploy, conventions).
+* [ ] Someday a CONTRIBUTING.md per repo, for people: the CLAUDE.md files already hold most of what it needs.
 * [ ] Is DevContainer worth it?
 * [x] A little bit less load on git-actions: checked on 2026-12-20, no limit to hit. All five repos and the three ghcr.io images
   are public, and GitHub-hosted runners (the `ubuntu-24.04-arm` builds too) and public packages are free and unmetered
