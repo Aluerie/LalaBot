@@ -1,10 +1,11 @@
 from __future__ import annotations
 
 import asyncio
-from unittest.mock import AsyncMock, MagicMock
+from unittest.mock import AsyncMock, MagicMock, patch
 
 from discord import app_commands
 
+import main
 from main import LalaTree
 
 
@@ -37,3 +38,13 @@ def test_on_error_uses_a_followup_after_a_defer() -> None:
     run_on_error(interaction, app_commands.AppCommandError("nope"))
     interaction.followup.send.assert_awaited_once()
     interaction.response.send_message.assert_not_awaited()
+
+
+def test_on_error_answers_a_failed_check_without_logging_an_error() -> None:
+    interaction = make_interaction(responded=False)
+    with patch.object(main.log, "opt") as opt:
+        run_on_error(interaction, app_commands.CheckFailure())
+    opt.assert_not_called()  # an ERROR log would ping #errors
+    text = interaction.response.send_message.await_args.args[0]
+    assert "Not for you" in text
+    assert interaction.response.send_message.await_args.kwargs == {"ephemeral": True}

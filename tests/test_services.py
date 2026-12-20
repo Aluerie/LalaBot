@@ -46,6 +46,16 @@ def test_reboot_marker_round_trip(tmp_path: Path, monkeypatch: pytest.MonkeyPatc
     assert pop_reboot_marker() is None  # it's gone after being read once
 
 
+def test_broken_reboot_marker_is_ignored_and_removed(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    marker = tmp_path / "reboot.json"
+    monkeypatch.setattr(services, "REBOOT_MARKER", marker)
+    marker.write_text("{not json")
+    assert pop_reboot_marker() is None
+    assert not marker.exists()
+    marker.write_text('{"channel_id": 1}')  # no time
+    assert pop_reboot_marker() is None
+
+
 def test_format_journal_entry_with_date() -> None:
     line = json.dumps({"__REALTIME_TIMESTAMP": "1795667597000000", "MESSAGE": "Started alubot."})
     assert format_journal_entry(line, with_date=True) == "26/11 04:33:17 Started alubot."

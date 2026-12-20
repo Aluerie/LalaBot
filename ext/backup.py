@@ -128,10 +128,7 @@ class Backup(commands.Cog):
         started = time.monotonic()
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / f"{const.DATABASE_NAME}.sql"
-            returncode, output = await shell.run("pg_dump", "-f", str(path), const.DATABASE_NAME, timeout=300)
-            if returncode != 0:
-                msg = f"pg_dump exited with code {returncode}: {output.strip()}"
-                raise RuntimeError(msg)
+            await shell.run_checked("pg_dump", "-f", str(path), const.DATABASE_NAME, timeout=300)
             check_dump(path)
             size = path.stat().st_size / 1024**2
             thread = await self.get_backup_thread()
@@ -194,7 +191,7 @@ class Backup(commands.Cog):
             database, tables, connections = await asyncio.gather(
                 psql(DATABASE_QUERY), psql(TABLES_QUERY), psql(CONNECTIONS_QUERY)
             )
-        except (OSError, TimeoutError, RuntimeError) as error:
+        except shell.SHELL_ERRORS as error:
             await interaction.followup.send(f"❌ Couldn't query the database: {error}"[:2000])
             return
 

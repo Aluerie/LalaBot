@@ -11,6 +11,7 @@ from discord import app_commands
 from discord.ext import commands
 from loguru import logger
 
+from ext.utils import const
 from ext.utils.alerts import ErrorAlertSink
 from ext.utils.logs import prefixed_logger, setup_logging
 from ext.utils.shell import run
@@ -74,7 +75,10 @@ class LalaTree(app_commands.CommandTree["LalaBot"]):
 
     @override
     async def on_error(self, interaction: discord.Interaction[LalaBot], error: app_commands.AppCommandError) -> None:
-        if isinstance(error, app_commands.CommandSignatureMismatch):
+        if isinstance(error, app_commands.CheckFailure):
+            # Someone else tried an owner-only command (`interaction_check`): nothing broke, so no log and no ping.
+            text = f"{const.HU_EMOTE} Not for you."
+        elif isinstance(error, app_commands.CommandSignatureMismatch):
             log.warning("Slash command {} is out of sync with Discord: {}", interaction.command, error)
             text = "This command changed since the last sync: run `@LalaBot sync` and try again."
         else:

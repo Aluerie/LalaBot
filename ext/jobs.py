@@ -24,6 +24,7 @@ from .utils import const
 from .utils.alerts import send_alert
 from .utils.logs import prefixed_logger
 from .utils.postgres import psql
+from .utils.shell import SHELL_ERRORS
 from .utils.systemd import is_systemd_service
 
 if TYPE_CHECKING:
@@ -475,7 +476,7 @@ class JobButton(
 
         try:
             rows = await psql(action_query(self.action, self.schema, self.job_id))
-        except (OSError, TimeoutError, RuntimeError) as error:
+        except SHELL_ERRORS as error:
             await interaction.response.send_message(f"❌ Couldn't change the job: {error}"[:2000], ephemeral=True)
             return
         if not rows:
@@ -585,7 +586,7 @@ class Jobs(commands.Cog):
         await interaction.response.defer()
         try:
             schemas, jobs, runs = await fetch_jobs()
-        except (OSError, TimeoutError, RuntimeError) as error:
+        except SHELL_ERRORS as error:
             await interaction.followup.send(f"❌ Couldn't query the database: {error}"[:2000])
             return
 

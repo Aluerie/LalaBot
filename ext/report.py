@@ -194,7 +194,7 @@ async def build_report(days: int) -> str:
     """
     now = time.time()
     since = now - days * 86400
-    returncode, output = await shell.run(
+    output = await shell.run_checked(
         "journalctl",
         "_PID=1",  # only systemd's own messages about the services, not what the bots log
         *(f"UNIT={name}.service" for name in const.SERVICES if not bots.is_container(name)),
@@ -203,9 +203,6 @@ async def build_report(days: int) -> str:
         "--output-fields=MESSAGE,UNIT",
         "--no-pager",
     )
-    if returncode != 0:
-        msg = f"journalctl exited with code {returncode}: {output.strip()[-500:]}"
-        raise RuntimeError(msg)
     events: defaultdict[str, list[tuple[float, str]]] = defaultdict(list)
     for line in output.splitlines():
         if line.startswith("{"):
@@ -292,7 +289,7 @@ class Report(commands.Cog):
         await interaction.response.defer()
         try:
             report = await build_report(days)
-        except (OSError, TimeoutError, RuntimeError) as error:
+        except shell.SHELL_ERRORS as error:
             await interaction.followup.send(f"❌ Couldn't build the report: {error}"[:2000])
             return
         await interaction.followup.send(report)

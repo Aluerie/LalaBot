@@ -100,14 +100,14 @@ def container_state(inspect: dict[str, Any]) -> BotState:
 async def inspect_container(name: str) -> dict[str, Any] | None:
     """Get a container's ``docker inspect`` object, or ``None`` when there's no such container.
 
-    Raises ``RuntimeError`` when ``docker`` fails for another reason (e.g. the daemon is down).
+    Raises ``CommandFailedError`` when ``docker`` fails for another reason (e.g. the daemon is down).
     """
-    returncode, output = await shell.run("docker", "inspect", "--type=container", name)
+    command = ("docker", "inspect", "--type=container", name)
+    returncode, output = await shell.run(*command)
     if returncode != 0:
         if "no such" in output.lower():
             return None
-        msg = f"docker inspect exited with code {returncode}: {output.strip()}"
-        raise RuntimeError(msg)
+        raise shell.CommandFailedError(command, returncode, output)
     return json.loads(output)[0]
 
 
@@ -139,7 +139,7 @@ async def wait_until_up(name: str, within: float, *, interval: float = 3.0) -> B
 async def bot_states() -> dict[str, BotState]:
     """Get every bot's state, in the order of ``const.SERVICES``.
 
-    Raises ``RuntimeError`` when ``systemctl`` or ``docker`` fails.
+    Raises ``CommandFailedError`` when ``systemctl`` or ``docker`` fails.
     """
     units = [name for name, service in const.SERVICES.items() if service.kind == "unit"]
     containers = const.containers()

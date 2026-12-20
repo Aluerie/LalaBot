@@ -114,6 +114,7 @@ class Containers(commands.Cog):
         finally:
             with contextlib.suppress(ProcessLookupError):
                 process.kill()
+            await process.wait()
 
     async def handle_line(self, line: str) -> None:
         """Handle one line of ``docker events``; a failure only costs that event, never the following."""
@@ -160,7 +161,7 @@ class Containers(commands.Cog):
         for name, failed_at in list(self.last_failure.items()):
             try:
                 state = await bots.container_bot_state(name)
-            except RuntimeError, OSError, TimeoutError:
+            except shell.SHELL_ERRORS:
                 log.opt(exception=True).warning("Couldn't check whether {} is back up", name)
                 continue
             if state.state != bots.UP or state.since is None:

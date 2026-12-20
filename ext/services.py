@@ -155,7 +155,7 @@ async def vps_health_lines() -> list[str]:  # ruff: ignore[too-many-locals]
 
     try:
         services = await show_services([MONITORING_SERVICE], ["Result", "ExecMainExitTimestampMonotonic"])
-    except RuntimeError:
+    except shell.SHELL_ERRORS:
         services = {}
     props = services.get(MONITORING_SERVICE, {})
     result = props.get("Result", "?")
@@ -250,11 +250,14 @@ def pop_reboot_marker() -> tuple[int, float] | None:
     """Read and delete the marker of a /reboot: the channel ID and the time of the reboot, or ``None``."""
     try:
         data = json.loads(REBOOT_MARKER.read_text())
+        return int(data["channel_id"]), float(data["time"])
     except FileNotFoundError:
+        return None
+    except ValueError, KeyError, TypeError:
+        log.opt(exception=True).warning("Ignoring a broken reboot marker")
         return None
     finally:
         REBOOT_MARKER.unlink(missing_ok=True)
-    return data["channel_id"], data["time"]
 
 
 class ConfirmReboot(discord.ui.View):
@@ -583,22 +586,6 @@ class Services(commands.Cog):
     def interaction_check(self, interaction: discord.Interaction, /) -> bool:
         return interaction.user.id == const.OWNER_ID
 
-    @override
-    async def cog_app_command_error(
-        self,
-        interaction: discord.Interaction,
-        error: app_commands.AppCommandError,
-    ) -> None:
-        if isinstance(error, app_commands.CheckFailure):
-            await interaction.response.send_message(f"{const.HU_EMOTE} Not for you.", ephemeral=True)
-            return
-        log.opt(exception=error).error("Unhandled error in /{}", interaction.command and interaction.command.name)
-        content = "Something went wrong, see logs."
-        if interaction.response.is_done():
-            await interaction.followup.send(content)
-        else:
-            await interaction.response.send_message(content)
-
     # --- START / STOP / RESTART ---------------------------------------------------------------------------------------
 
     @app_commands.command()
@@ -652,7 +639,7 @@ class Services(commands.Cog):
         await interaction.response.defer()
         try:
             services = await bots.bot_states()
-        except RuntimeError as error:
+        except shell.SHELL_ERRORS as error:
             await interaction.followup.send(f"❌ {codeblock(str(error))}")
             return
 
@@ -758,7 +745,7 @@ class Services(commands.Cog):
         await interaction.response.defer()
         try:
             states = await bots.bot_states()
-        except RuntimeError:
+        except shell.SHELL_ERRORS:
             states = {}
         lines = await asyncio.gather(
             *(version_line(name, service, states.get(name)) for name, service in const.SERVICES.items())

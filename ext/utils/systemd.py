@@ -22,12 +22,9 @@ log = prefixed_logger("🐧")
 async def show_services(services: Iterable[str], properties: Iterable[str]) -> dict[str, dict[str, str]]:
     """Get the given properties of systemd services via ``systemctl show``, keyed by the service name.
 
-    Raises ``RuntimeError`` when ``systemctl`` fails.
+    Raises ``CommandFailedError`` when ``systemctl`` fails.
     """
-    returncode, output = await shell.run("systemctl", "show", *services, f"--property=Id,{','.join(properties)}")
-    if returncode != 0:
-        msg = f"systemctl show exited with code {returncode}: {output.strip()}"
-        raise RuntimeError(msg)
+    output = await shell.run_checked("systemctl", "show", *services, f"--property=Id,{','.join(properties)}")
     result: dict[str, dict[str, str]] = {}
     # `systemctl show` prints one block of `Key=Value` lines per unit, separated by blank lines.
     for block in output.strip().split("\n\n"):
