@@ -4,7 +4,12 @@ from __future__ import annotations
 
 import asyncio
 import os
+import time
 from typing import cast
+
+from .logs import prefixed_logger
+
+log = prefixed_logger("🐚")
 
 # Variables systemd gives this service for talking back to it; they're meant for the bot's own process only.
 # A child that inherits them may notify systemd too, which logs "reception only permitted for main PID".
@@ -22,6 +27,7 @@ async def run(*args: str, timeout: float = 60.0) -> tuple[int, str]:  # ruff: ig
 
     The process is killed and ``TimeoutError`` is raised if it takes longer than ``timeout`` seconds.
     """
+    started = time.monotonic()
     process = await asyncio.create_subprocess_exec(
         *args,
         stdout=asyncio.subprocess.PIPE,
@@ -33,6 +39,15 @@ async def run(*args: str, timeout: float = 60.0) -> tuple[int, str]:  # ruff: ig
     except TimeoutError:
         process.kill()
         await process.wait()
+        log.debug("{} timed out after {} s, killed", describe(args), timeout)
         raise
     # `communicate()` waits for the process to exit, so the return code is set by now.
-    return cast("int", process.returncode), stdout.decode(errors="replace")
+    returncode = cast("int", process.returncode)
+    log.debug("{} exited with code {} after {:.1f} s", describe(args), returncode, time.monotonic() - started)
+    return returncode, stdout.decode(errors="replace")
+
+
+def describe(args: tuple[str, ...], limit: int = 200) -> str:
+    """A command line for the log, on one line and cut short: `psql` gets whole SQL queries."""
+    text = " ".join(" ".join(args).split())  # one line, runs of spaces squeezed
+    return text if len(text) <= limit else text[: limit - 1] + "…"

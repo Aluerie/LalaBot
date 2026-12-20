@@ -25,6 +25,7 @@ class Env(BaseSettings):
     HEALTHCHECK_URL: str = ""
     BACKUP_HEALTHCHECK_URL: str = ""
     WEBHOOK_SPAM: str = ""
+    LOG_LEVEL: str = "INFO"
 
 
 env = Env()

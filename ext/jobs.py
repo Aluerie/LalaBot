@@ -11,7 +11,6 @@ from __future__ import annotations
 import collections
 import datetime as dt
 import json
-import logging
 import re
 import time
 from dataclasses import dataclass
@@ -23,6 +22,7 @@ from discord.ext import commands, tasks
 
 from .utils import const
 from .utils.alerts import send_alert
+from .utils.logs import prefixed_logger
 from .utils.postgres import psql
 from .utils.systemd import is_systemd_service
 
@@ -33,7 +33,7 @@ if TYPE_CHECKING:
     from main import LalaBot
 
 
-log = logging.getLogger(__name__)
+log = prefixed_logger("⏰")
 
 SCHEMAS_QUERY = """
 select table_schema from information_schema.tables where table_name = 'scheduled_jobs' order by 1
@@ -572,6 +572,7 @@ class Jobs(commands.Cog):
             view.add_item(JobButton(action, problem.job.schema, problem.job.id, label=f"#{problem.job.id}"))
         content = fit("🗓️ **Scheduled job problems** (more in /jobs)\n" + "\n".join(lines), 2000)
         await send_alert(self.bot, content, view)
+        log.info("Posted {} scheduled job problem(s): {}", len(lines), "; ".join(lines)[:500])
 
     @app_commands.command()
     @app_commands.default_permissions(manage_guild=True)

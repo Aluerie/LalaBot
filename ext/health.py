@@ -2,7 +2,6 @@
 # Licensed under MPL-2.0, see the LICENSE file for details.
 from __future__ import annotations
 
-import logging
 from typing import TYPE_CHECKING, override
 
 import aiohttp
@@ -10,13 +9,14 @@ from discord.ext import commands, tasks
 
 from settings import env
 
+from .utils.logs import prefixed_logger
 from .utils.systemd import is_systemd_service
 
 if TYPE_CHECKING:
     from main import LalaBot
 
 
-log = logging.getLogger(__name__)
+log = prefixed_logger("🩺")
 
 
 class Health(commands.Cog):
@@ -29,6 +29,8 @@ class Health(commands.Cog):
     def __init__(self, bot: LalaBot) -> None:
         self.bot: LalaBot = bot
         self.session: aiohttp.ClientSession | None = None
+        self.failing: bool = False
+        """Whether the last ping failed: a failure is logged once, then its recovery, not every 5 minutes."""
 
     @override
     async def cog_load(self) -> None:
@@ -58,7 +60,15 @@ class Health(commands.Cog):
             async with self.session.get(env.HEALTHCHECK_URL) as response:
                 response.raise_for_status()
         except TimeoutError, aiohttp.ClientError:
-            log.warning("Failed to ping healthchecks.io", exc_info=True)
+            if not self.failing:
+                log.opt(exception=True).warning("Failed to ping healthchecks.io")
+            else:
+                log.opt(exception=True).debug("Failed to ping healthchecks.io again")
+            self.failing = True
+            return
+        if self.failing:
+            log.info("Pinging healthchecks.io works again")
+            self.failing = False
 
     @ping_loop.before_loop
     async def before(self) -> None:

@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import datetime as dt
 import json
-import logging
 import math
 import re
 import sys
@@ -20,13 +19,14 @@ from discord.ext import commands, tasks
 from .utils import bots, const, shell
 from .utils.container_events import ContainerEvent, read_history
 from .utils.forum import get_thread
+from .utils.logs import prefixed_logger
 from .utils.systemd import is_systemd_service
 
 if TYPE_CHECKING:
     from main import LalaBot
 
 
-log = logging.getLogger(__name__)
+log = prefixed_logger("📈")
 
 # `journalctl --list-boots` lines look like `-1 4df67… Sun 2026-09-20 05:30:13 UTC—Thu 2026-11-26 01:48:06 UTC`;
 # the first time is when that boot started. The VPS runs in UTC.
@@ -266,6 +266,8 @@ class Report(commands.Cog):
             await thread.send(await build_report(7))
         except Exception:
             log.exception("Weekly report failed")
+        else:
+            log.info("Posted the weekly report")
 
     @weekly_report.before_loop
     async def before_weekly_report(self) -> None:

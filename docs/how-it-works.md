@@ -206,6 +206,7 @@ The Docker daemon keeps its events **only in memory**, so LalaBot writes every e
 systemctl status lalabot           # running? since when? last log lines
 sudo systemctl restart lalabot     # restart (also: start, stop)
 journalctl -u lalabot -e           # its log, jump to the end
+journalctl -u lalabot -p warning   # only its warnings and errors
 systemctl list-timers              # timers and when they run next
 ```
 
@@ -486,11 +487,13 @@ The `ubuntu` user can read the whole journal without `sudo` (it's in the `adm` g
 
 **[ext/utils/postgres.py](../ext/utils/postgres.py)**: `psql()`: run a query with the `psql` client and get the rows as lists of strings, for `/db` and `/jobs`.
 
-**[ext/utils/alerts.py](../ext/utils/alerts.py)**: the alerts channel. `ALERTS_WEBHOOK_URL_FILE` (`~/LalaBot/state/alert-webhook-url`), `send_alert()`: post through that webhook, with buttons when given a view and the error ping role's mention when asked. `ErrorAlertHandler`: a logging handler for ERROR records (LalaBot's and discord.py's), which posts each with the end of its traceback and a ping. The same error (logger, message, exception type) goes out at most once an hour, so a loop failing every minute doesn't flood the channel, and its own failures to send are only logged, so a dead webhook can't loop.
+**[ext/utils/alerts.py](../ext/utils/alerts.py)**: the alerts channel. `ALERTS_WEBHOOK_URL_FILE` (`~/LalaBot/state/alert-webhook-url`), `send_alert()`: post through that webhook, with buttons when given a view and the error ping role's mention when asked. `ErrorAlertSink`: a loguru sink for ERROR records (LalaBot's and discord.py's), which posts each with the end of its traceback and a ping. The same error (the same log call, and exception type) goes out at most once an hour, so a loop failing every minute doesn't flood the channel, and its own failures to send are only logged, so a dead webhook can't loop.
+
+**[ext/utils/logs.py](../ext/utils/logs.py)**: logging, with loguru like the other bots (a copy of `shared`'s setup). Each module logs through `prefixed_logger("💾")`, so its lines start with its emoji: 🤖 main, 💾 backup, 🔃 cmd, 🐳 containers, 🩺 health, ⏰ jobs, 👀 presence, 📈 report, 🔧 services, 🚨 alerts, 🐚 shell, 🐧 systemd. discord.py's standard `logging` records go through loguru too (`InterceptHandler`). In prod every line starts with its syslog priority (`<4>` for a warning), which journald turns into the entry's priority, so `journalctl -u lalabot -p warning` shows only the problems, tracebacks included. Every slash command and button use is logged with who did it, and every shell command LalaBot runs too, at DEBUG (`LOG_LEVEL=DEBUG` in `.env`).
 
 **[ext/utils/forum.py](../ext/utils/forum.py)**: `get_thread()`: fetch a forum post by ID (archived posts aren't cached, so it fetches).
 
-**[.env.example](../.env.example)**: what `.env` needs: `DISCORD_TOKEN`, `HEALTHCHECK_URL`, `BACKUP_HEALTHCHECK_URL` (read by [settings.py](../settings.py)).
+**[.env.example](../.env.example)**: what `.env` needs: `DISCORD_TOKEN`, `HEALTHCHECK_URL`, `BACKUP_HEALTHCHECK_URL`, `WEBHOOK_SPAM`, `LOG_LEVEL` (read by [settings.py](../settings.py)).
 
 ### 🧾 The systemd units
 
@@ -575,7 +578,7 @@ The [Shared-Bot-Utilities](https://github.com/Aluerie/Shared-Bot-Utilities) repo
 - `concepts/logs.py`: loguru setup. Logs go to the console only, which in Docker means the journal.
 - `concepts/error_notifications.py`: `ErrorNotificationManager`, which sends exceptions to the bot's error webhook.
 
-LalaBot doesn't use `shared`: it's a plain discord.py bot with `logging`, so it stays small and independent.
+LalaBot doesn't use `shared`: it's a plain discord.py bot, so it stays small and independent. It copies what it needs instead: `run_until_sigterm` and the loguru setup.
 
 ---
 

@@ -6,7 +6,6 @@ import asyncio
 import datetime as dt
 import io
 import json
-import logging
 import os
 import shutil
 import sys
@@ -21,6 +20,7 @@ from discord.ext import commands
 
 from .utils import bots, const, shell
 from .utils.alerts import ALERTS_WEBHOOK_URL_FILE
+from .utils.logs import prefixed_logger
 from .utils.systemd import monotonic_to_unix, show_services
 
 if TYPE_CHECKING:
@@ -29,7 +29,7 @@ if TYPE_CHECKING:
     from main import LalaBot
 
 
-log = logging.getLogger(__name__)
+log = prefixed_logger("🔧")
 
 STATE_EMOJIS = {
     "active": "🟢",
@@ -270,18 +270,21 @@ class ConfirmReboot(discord.ui.View):
 
     @override
     async def on_timeout(self) -> None:
+        log.info("Not rebooting the VPS: no answer within a minute")
         if self.message is not None:
             await self.message.edit(content="⌛ Not rebooting: no answer within a minute.", view=None)
 
     @discord.ui.button(label="Reboot", emoji="🔁", style=discord.ButtonStyle.danger)
     async def reboot(self, interaction: discord.Interaction, _button: discord.ui.Button[ConfirmReboot]) -> None:
         self.stop()
+        log.info("Rebooting the VPS, as {} confirmed", interaction.user)
         await interaction.response.edit_message(content="🔁 Rebooting the VPS, back in a minute or two.", view=None)
         if interaction.channel_id is not None:
             write_reboot_marker(interaction.channel_id)
         # `systemctl reboot` only queues the reboot and returns; systemd then stops every service, LalaBot included.
         returncode, output = await shell.run("sudo", "systemctl", "reboot")
         if returncode != 0:
+            log.warning("sudo systemctl reboot exited with code {}: {}", returncode, output.strip())
             pop_reboot_marker()
             await interaction.followup.send(
                 f"❌ `sudo systemctl reboot` exited with code {returncode}.\n{codeblock(output)}"
@@ -290,6 +293,7 @@ class ConfirmReboot(discord.ui.View):
     @discord.ui.button(label="Cancel", style=discord.ButtonStyle.secondary)
     async def cancel(self, interaction: discord.Interaction, _button: discord.ui.Button[ConfirmReboot]) -> None:
         self.stop()
+        log.info("Not rebooting the VPS: cancelled")
         await interaction.response.edit_message(content="👌 Not rebooting.", view=None)
 
 
@@ -344,8 +348,13 @@ async def send_control(
     except TimeoutError:
         # Killing `systemctl` or `docker` doesn't cancel the start or stop: systemd or Docker carries on with it.
         minutes = CONTROL_TIMEOUT // 60
+        log.warning("{} {}: still going after {} min", request, service, minutes)
         await interaction.edit_original_response(content=f"⌛ {command} is still going after {minutes} min, see /status.")
         return
+    if ok:
+        log.info("{} {}: {}", request, service, outcome)
+    else:
+        log.warning("{} {}: {} {}", request, service, outcome, output.strip()[-500:])
     message = f"{'✅' if ok else '❌'} {command} {outcome}"
     if output.strip():
         message += f"\n{codeblock(output)}"
@@ -356,6 +365,7 @@ async def send_restart(interaction: discord.Interaction, service: str) -> None:
     """Restart a bot and reply with how it went; LalaBot itself only says bye, since it gets stopped."""
     if service == "lalabot":
         # The command below kills this very process, so there would be nobody left to send the result.
+        log.info("Restarting LalaBot itself, bye")
         await interaction.response.send_message(f"🔄 Restarting {label(service)}, bye.")
         await asyncio.create_subprocess_exec("sudo", "systemctl", "restart", service)
         return
@@ -513,7 +523,7 @@ async def compare_with_main(repo: str, revision: str) -> dict[str, Any] | None:
         ):
             return await response.json()
     except TimeoutError, aiohttp.ClientError:
-        log.warning("Couldn't get %s", url, exc_info=True)
+        log.opt(exception=True).warning("Couldn't get {}", url)
         return None
 
 
@@ -582,7 +592,7 @@ class Services(commands.Cog):
         if isinstance(error, app_commands.CheckFailure):
             await interaction.response.send_message(f"{const.HU_EMOTE} Not for you.", ephemeral=True)
             return
-        log.error("Unhandled error in /%s", interaction.command and interaction.command.name, exc_info=error)
+        log.opt(exception=error).error("Unhandled error in /{}", interaction.command and interaction.command.name)
         content = "Something went wrong, see logs."
         if interaction.response.is_done():
             await interaction.followup.send(content)
@@ -772,6 +782,7 @@ class Services(commands.Cog):
             await interaction.response.send_message("❌ I need the Manage Webhooks permission here.", ephemeral=True)
             return
         save_alerts_webhook_url(webhook.url)
+        log.info("The VPS alerts now post through the webhook {} in #{}", webhook.name, channel.name)
         await interaction.response.send_message(
             f"🪝 The VPS alerts now post here through **{webhook.name}**, with buttons. "
             f"The previous URL is kept in `{ALERTS_WEBHOOK_URL_FILE}.old`; "
@@ -811,6 +822,7 @@ class Services(commands.Cog):
         if (marker := pop_reboot_marker()) is None:
             return
         channel_id, rebooted_at = marker
+        log.info("The VPS is back up, the reboot took {} s", round(time.time() - rebooted_at))
         channel = self.bot.get_channel(channel_id) or await self.bot.fetch_channel(channel_id)
         if isinstance(channel, discord.abc.Messageable):
             await channel.send(

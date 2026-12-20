@@ -4,8 +4,8 @@ from __future__ import annotations
 
 import asyncio
 import datetime as dt
-import logging
 import tempfile
+import time
 from pathlib import Path
 from typing import TYPE_CHECKING, override
 
@@ -18,6 +18,7 @@ from settings import env
 
 from .utils import const, shell
 from .utils.forum import get_thread
+from .utils.logs import prefixed_logger
 from .utils.postgres import psql
 from .utils.systemd import is_systemd_service
 
@@ -25,7 +26,7 @@ if TYPE_CHECKING:
     from main import LalaBot
 
 
-log = logging.getLogger(__name__)
+log = prefixed_logger("💾")
 
 # A full dump is ~1.2 MB (November 2026); far below that means something went wrong, not that the data shrank.
 MIN_DUMP_BYTES = 100_000
@@ -94,7 +95,7 @@ async def ping_backup_healthcheck(*, failed: bool = False) -> None:
         ):
             response.raise_for_status()
     except TimeoutError, aiohttp.ClientError:
-        log.warning("Failed to ping the backup healthcheck", exc_info=True)
+        log.opt(exception=True).warning("Failed to ping the backup healthcheck")
 
 
 class Backup(commands.Cog):
@@ -124,6 +125,7 @@ class Backup(commands.Cog):
 
     async def send_backup(self) -> None:
         """Dump the database with ``pg_dump``, send the dump to the backups post and ping the backup healthcheck."""
+        started = time.monotonic()
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / f"{const.DATABASE_NAME}.sql"
             returncode, output = await shell.run("pg_dump", "-f", str(path), const.DATABASE_NAME, timeout=300)
@@ -131,8 +133,10 @@ class Backup(commands.Cog):
                 msg = f"pg_dump exited with code {returncode}: {output.strip()}"
                 raise RuntimeError(msg)
             check_dump(path)
+            size = path.stat().st_size / 1024**2
             thread = await self.get_backup_thread()
             await thread.send(file=discord.File(path))
+        log.info("Backed up {}: {:.1f} MB in {:.0f} s", const.DATABASE_NAME, size, time.monotonic() - started)
         await ping_backup_healthcheck()
 
     @tasks.loop(time=dt.time(hour=18, minute=5, tzinfo=dt.UTC))

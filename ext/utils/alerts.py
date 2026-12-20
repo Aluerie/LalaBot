@@ -5,19 +5,20 @@
 from __future__ import annotations
 
 import asyncio
-import logging
 import time
 import traceback
-from typing import TYPE_CHECKING, override
+from typing import TYPE_CHECKING
 
 import discord
 
 from .const import ERROR_PING_ROLE_ID, STATE_DIR
+from .logs import prefixed_logger
 
 if TYPE_CHECKING:
     from discord.ext import commands
+    from loguru import Message, Record
 
-log = logging.getLogger(__name__)
+log = prefixed_logger("🚨")
 
 # The alert scripts read their Discord webhook URL from this file; /alertwebhook replaces it.
 ALERTS_WEBHOOK_URL_FILE = STATE_DIR / "alert-webhook-url"
@@ -39,46 +40,50 @@ async def send_alert(bot: commands.Bot, content: str, view: discord.ui.View | No
         try:
             await webhook.send(content, view=view, allowed_mentions=mentions, wait=True)
         except ValueError, discord.HTTPException:
-            log.warning("Could not send the alert with buttons, sending it without", exc_info=True)
+            log.opt(exception=True).warning("Could not send the alert with buttons, sending it without")
         else:
             return
     await webhook.send(content, allowed_mentions=mentions, wait=True)
 
 
-def format_error(record: logging.LogRecord) -> str:
+def format_error(record: Record) -> str:
     """Format an error log record as an alert: the error ping role, the message, and the end of the traceback."""
-    head = f"<@&{ERROR_PING_ROLE_ID}> ⚠️ **LalaBot** `{record.name}`: {record.getMessage()}"[:500]
-    if not record.exc_info or record.exc_info[0] is None:
+    head = f"<@&{ERROR_PING_ROLE_ID}> ⚠️ **LalaBot** `{record['name']}`: {record['message']}"[:500]
+    exception = record["exception"]
+    if exception is None or exception.type is None:
         return head
     # zero-width space, so a ``` in the traceback doesn't close the code block
-    tb = "".join(traceback.format_exception(*record.exc_info)).rstrip().replace("```", "`\u200b``")
+    lines = traceback.format_exception(exception.type, exception.value, exception.traceback)
+    tb = "".join(lines).rstrip().replace("```", "`\u200b``")
     room = MESSAGE_LIMIT - len(head) - len("\n```py\n\n```")
     if len(tb) > room:
         tb = "…" + tb[-(room - 1) :]  # the end has the exception itself and the frames closest to it
     return f"{head}\n```py\n{tb}\n```"
 
 
-class ErrorAlertHandler(logging.Handler):
-    """Logging handler that posts ERROR records, with their traceback, to the alerts channel.
+class ErrorAlertSink:
+    """Loguru sink that posts ERROR records, with their traceback, to the alerts channel.
 
-    The same error (logger, message template and exception type) is posted at most once per ``cooldown``,
-    so a loop that fails every minute doesn't flood the channel. Create it inside the running event loop.
+    The same error (the same log call, and exception type) is posted at most once per ``cooldown``,
+    so a loop that fails every minute doesn't flood the channel. Create it inside the running event loop,
+    then ``logger.add(sink, level="ERROR")``.
     """
 
     def __init__(self, bot: commands.Bot, *, cooldown: float = 3600.0) -> None:
-        super().__init__(logging.ERROR)
         self.bot = bot
         self.cooldown = cooldown
         self.loop = asyncio.get_running_loop()
-        self.last_sent: dict[tuple[str, str, str], float] = {}
+        self.last_sent: dict[tuple[str, str, int, str], float] = {}
         self.tasks: set[asyncio.Task[None]] = set()
 
-    def should_send(self, record: logging.LogRecord) -> bool:
+    def should_send(self, record: Record) -> bool:
         """Whether to post this record: not one of this module's own (no loop on a failing webhook), not on cooldown."""
-        if record.name == __name__:
+        if record["name"] == __name__:
             return False
-        exc_type = record.exc_info[0].__name__ if record.exc_info and record.exc_info[0] else ""
-        key = (record.name, str(record.msg), exc_type)
+        exception = record["exception"]
+        exc_type = exception.type.__name__ if exception is not None and exception.type is not None else ""
+        # Where it was logged, not the message: the message differs with its arguments, the place doesn't.
+        key = (record["name"] or "", record["function"], record["line"], exc_type)
         now = time.monotonic()
         last = self.last_sent.get(key)
         if last is not None and now - last < self.cooldown:
@@ -86,16 +91,12 @@ class ErrorAlertHandler(logging.Handler):
         self.last_sent[key] = now
         return True
 
-    @override
-    def emit(self, record: logging.LogRecord) -> None:
+    def __call__(self, message: Message) -> None:
+        record = message.record
         if not self.should_send(record):
             return
-        try:
-            content = format_error(record)
-        except Exception:  # ruff: ignore[blind-except] - a logging handler must never raise
-            self.handleError(record)
-            return
-        self.loop.call_soon_threadsafe(self._start_sending, content)
+        # A sink may be called from another thread; loguru catches and prints what this raises.
+        self.loop.call_soon_threadsafe(self._start_sending, format_error(record))
 
     def _start_sending(self, content: str) -> None:
         task = self.loop.create_task(self._send(content))
@@ -106,5 +107,5 @@ class ErrorAlertHandler(logging.Handler):
         try:
             await send_alert(self.bot, content, ping=True)
         except Exception:
-            # logged under this module's name, which the handler skips; the journal still has it
+            # logged under this module's name, which the sink skips; the journal still has it
             log.exception("Could not send an error alert")

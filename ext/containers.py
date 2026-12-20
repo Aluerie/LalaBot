@@ -9,7 +9,6 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
-import logging
 import time
 from typing import TYPE_CHECKING, override
 
@@ -29,13 +28,14 @@ from .utils.container_events import (
     read_history,
     trim_history,
 )
+from .utils.logs import prefixed_logger
 from .utils.systemd import is_systemd_service
 
 if TYPE_CHECKING:
     from main import LalaBot
 
 
-log = logging.getLogger(__name__)
+log = prefixed_logger("🐳")
 
 # A crash-looping bot gets one alert per this long; the next one counts the failures in between.
 THROTTLE_SECONDS = 1800
@@ -110,7 +110,7 @@ class Containers(commands.Cog):
             async for line in process.stdout:
                 await self.handle_line(line.decode(errors="replace"))
             stderr = (await process.stderr.read()).decode(errors="replace").strip()
-            log.warning("docker events exited with code %s: %s", await process.wait(), stderr)
+            log.warning("docker events exited with code {}: {}", await process.wait(), stderr)
         finally:
             with contextlib.suppress(ProcessLookupError):
                 process.kill()
@@ -122,14 +122,14 @@ class Containers(commands.Cog):
             if event is not None and event.time_nano > self.last_seen and event.name in self.trackers:
                 await self.handle_event(event)
         except Exception:
-            log.exception("Failed to handle a docker event: %s", line.strip())
+            log.exception("Failed to handle a docker event: {}", line.strip())
 
     async def handle_event(self, event: ContainerEvent) -> None:
         """Record an event of a bot's container, and alert when it means a crash."""
         self.last_seen = event.time_nano
         append_history(event)
         exit_code = "" if event.exit_code is None else f" (exit code {event.exit_code})"
-        log.info("Container %s: %s%s", event.name, event.action, exit_code)
+        log.info("Container {}: {}{}", event.name, event.action, exit_code)
         if reason := self.trackers[event.name].feed(event):
             await self.alert(event, reason)
 
@@ -150,7 +150,7 @@ class Containers(commands.Cog):
         for action, label, emoji in (("restart", "Restart", "🔄"), ("tail", "Tail", "📓"), ("journal", "Journal", "📁")):
             view.add_item(AlertButton(action, name, label=label, emoji=emoji))
         await send_alert(self.bot, content, view, ping=True)
-        log.info("Posted a crash alert for %s: %s", name, reason)
+        log.info("Posted a crash alert for {}: {}", name, reason)
         self.last_sent[name] = time.time()
         self.suppressed[name] = 0
 
@@ -161,7 +161,7 @@ class Containers(commands.Cog):
             try:
                 state = await bots.container_bot_state(name)
             except RuntimeError, OSError, TimeoutError:
-                log.warning("Couldn't check whether %s is back up", name, exc_info=True)
+                log.opt(exception=True).warning("Couldn't check whether {} is back up", name)
                 continue
             if state.state != bots.UP or state.since is None:
                 continue
@@ -174,9 +174,9 @@ class Containers(commands.Cog):
             try:
                 await send_alert(self.bot, message)
             except discord.HTTPException, OSError:
-                log.warning("Couldn't post that %s is back up", name, exc_info=True)
+                log.opt(exception=True).warning("Couldn't post that {} is back up", name)
                 continue
-            log.info("Posted that %s is back up", name)
+            log.info("Posted that {} is back up", name)
             del self.last_failure[name]
             self.suppressed[name] = 0  # reported now: the next crash alert shouldn't count them again
 

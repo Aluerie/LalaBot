@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import asyncio
-import logging
 import os
 import signal
 import socket
@@ -12,11 +11,12 @@ import time
 from typing import TYPE_CHECKING, Any
 
 from . import shell
+from .logs import prefixed_logger
 
 if TYPE_CHECKING:
     from collections.abc import Coroutine, Iterable
 
-log = logging.getLogger(__name__)
+log = prefixed_logger("🐧")
 
 
 async def show_services(services: Iterable[str], properties: Iterable[str]) -> dict[str, dict[str, str]]:
@@ -72,7 +72,7 @@ def sd_notify(state: str) -> None:
             sock.connect(address)
             sock.sendall(state.encode())
     except OSError:
-        log.exception("Failed to notify systemd with %s", state)
+        log.exception("Failed to notify systemd with {}", state)
 
 
 async def run_until_sigterm(main: Coroutine[Any, Any, None]) -> None:

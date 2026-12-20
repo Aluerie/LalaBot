@@ -2,20 +2,20 @@
 # Licensed under MPL-2.0, see the LICENSE file for details.
 from __future__ import annotations
 
-import logging
 from typing import TYPE_CHECKING, override
 
 import discord
 from discord.ext import commands, tasks
 
 from .utils import bots
+from .utils.logs import prefixed_logger
 from .utils.systemd import is_systemd_service
 
 if TYPE_CHECKING:
     from main import LalaBot
 
 
-log = logging.getLogger(__name__)
+log = prefixed_logger("👀")
 
 
 async def bots_presence() -> tuple[discord.Status, str]:
@@ -70,6 +70,7 @@ class Presence(commands.Cog):
         if presence != self.current:
             status, text = presence
             await self.bot.change_presence(status=status, activity=discord.CustomActivity(text))
+            log.info("Presence: {}", text)
             self.current = presence
 
     @update_presence.before_loop

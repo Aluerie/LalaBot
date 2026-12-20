@@ -4,13 +4,13 @@ from __future__ import annotations
 
 import asyncio
 import json
-import logging
 from typing import TYPE_CHECKING, Any, override
 
 import discord
 from discord.ext import commands
 
 from .utils import const
+from .utils.logs import prefixed_logger
 
 if TYPE_CHECKING:
     from collections.abc import Iterable
@@ -18,7 +18,7 @@ if TYPE_CHECKING:
     from main import LalaBot
 
 
-log = logging.getLogger(__name__)
+log = prefixed_logger("🔃")
 
 COMPARED_KEYS = frozenset({
     "name",
@@ -105,10 +105,10 @@ class Cmd(commands.Cog):
             remote = await self.bot.http.get_global_commands(self.bot.application_id)  # ty: ignore[invalid-argument-type]
             changed = changed_commands(local, remote)  # ty: ignore[invalid-argument-type]
             if not changed:
-                log.info("Slash commands are up to date with Discord (%d), no sync needed", len(local))
+                log.info("Slash commands are up to date with Discord ({}), no sync needed", len(local))
                 return
             synced = await self.bot.tree.sync()
-            log.info("Synced %d slash commands, these changed: %s", len(synced), ", ".join(changed))
+            log.info("Synced {} slash commands, these changed: {}", len(synced), ", ".join(changed))
         except discord.HTTPException:
             log.exception("Autosync of the slash commands failed, `@LalaBot sync` does it by hand")
 
@@ -116,7 +116,7 @@ class Cmd(commands.Cog):
     @commands.is_owner()
     async def sync(self, ctx: commands.Context[LalaBot]) -> None:
         synced = await ctx.bot.tree.sync()
-        log.info("Synced %d slash commands", len(synced))
+        log.info("Synced {} slash commands", len(synced))
         text = f"synced {len(synced)} slash commands {const.HU_EMOTE}"
         try:
             await ctx.send(text)
@@ -135,7 +135,7 @@ class Cmd(commands.Cog):
         elif isinstance(error, commands.NotOwner):
             await ctx.send(f"{const.HU_EMOTE} Not for you.")
         else:
-            log.error("Unhandled error in command %s", ctx.command, exc_info=error)
+            log.opt(exception=error).error("Unhandled error in command {}", ctx.command)
 
 
 async def setup(bot: LalaBot) -> None:

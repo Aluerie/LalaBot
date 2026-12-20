@@ -8,6 +8,7 @@ requires-python = ">=3.15"
 dependencies = [
     "aiohttp>=3.14.4",
     "discord-py>=2.6.4",
+    "loguru>=0.8.0",
     "pydantic-settings>=2.16.3",
 ]
 
@@ -35,7 +36,11 @@ ignore = [
     "any-type",
     "f-string",
     "missing-trailing-comma",
+    # Logging: we use `loguru` with `{}` formatting, these rules assume standard `logging` with `%s` formatting
+    "logging-too-many-args",
+    "logging-too-few-args",
 ]
+logger-objects = ["loguru.logger"] # so `blind-except` etc. know `logger.exception` logs the traceback
 
 [tool.ruff.format]
 quote-style = "double"

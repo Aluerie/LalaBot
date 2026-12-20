@@ -32,7 +32,7 @@ jobs:
         run: uv run pytest
 
       - name: Import the bot and its extensions
-        run: uv run python -c "import main, ext.backup, ext.cmd, ext.health, ext.presence, ext.report, ext.services"
+        run: uv run python -c "import main, ext.backup, ext.cmd, ext.containers, ext.health, ext.jobs, ext.presence, ext.report, ext.services"
 
   deploy:
     needs: check

@@ -1,15 +1,15 @@
 from __future__ import annotations
 
 import asyncio
-import logging
 from typing import TYPE_CHECKING, cast
 
-import pytest
+from loguru import logger
 
-from ext.utils.alerts import MESSAGE_LIMIT, ErrorAlertHandler, format_error
+from ext.utils.alerts import MESSAGE_LIMIT, ErrorAlertSink, format_error
 
 if TYPE_CHECKING:
     from discord.ext import commands
+    from loguru import Message, Record
 
 
 def fail(exc: Exception) -> None:
@@ -17,19 +17,28 @@ def fail(exc: Exception) -> None:
 
 
 def record(
-    msg: str = "Weekly report failed", *, name: str = "ext.report", exc: Exception | None = None
-) -> logging.LogRecord:
-    exc_info = None
-    if exc is not None:
-        with pytest.raises(type(exc)) as info:  # raised, so it has a traceback
-            fail(exc)
-        exc_info = (info.type, info.value, info.tb)
-    return logging.LogRecord(name, logging.ERROR, __file__, 1, msg, None, exc_info)
+    msg: str = "Weekly report failed", *, name: str = "ext.report", line: int = 1, exc: Exception | None = None
+) -> Record:
+    """Log an error the way the bot does, and catch the record loguru makes of it."""
+    messages: list[Message] = []
+    sink_id = logger.add(messages.append, level="ERROR", format="{message}", catch=False)
+    try:
+        log = logger.patch(lambda r: r.update(name=name, line=line))
+        if exc is None:
+            log.error(msg)
+        else:
+            try:
+                fail(exc)  # raised, so it has a traceback
+            except Exception:
+                log.exception(msg)
+    finally:
+        logger.remove(sink_id)
+    return messages[0].record
 
 
-def handler(cooldown: float = 3600.0) -> ErrorAlertHandler:
-    async def make() -> ErrorAlertHandler:  # ruff: ignore[unused-async] - the handler needs a running event loop
-        return ErrorAlertHandler(cast("commands.Bot", None), cooldown=cooldown)
+def handler(cooldown: float = 3600.0) -> ErrorAlertSink:
+    async def make() -> ErrorAlertSink:  # ruff: ignore[unused-async] - the sink needs a running event loop
+        return ErrorAlertSink(cast("commands.Bot", None), cooldown=cooldown)
 
     return asyncio.run(make())
 
@@ -63,9 +72,10 @@ def test_backticks_in_the_traceback_dont_close_the_block() -> None:
 def test_same_error_only_once_per_cooldown() -> None:
     h = handler()
     assert h.should_send(record(exc=ValueError("a")))
-    assert not h.should_send(record(exc=ValueError("b")))  # same logger, message and exception type
+    assert not h.should_send(record("Other words", exc=ValueError("b")))  # same log call and exception type
     assert h.should_send(record(exc=TypeError("a")))
-    assert h.should_send(record("Another message", exc=ValueError("a")))
+    assert h.should_send(record(line=2, exc=ValueError("a")))
+    assert h.should_send(record(name="ext.jobs", exc=ValueError("a")))
 
 
 def test_sends_again_after_the_cooldown() -> None:
