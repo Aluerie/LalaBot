@@ -82,8 +82,7 @@ VPN_IMAGE = vpn.IMAGE
 VPN_PREVIOUS_IMAGE = "amneziawg:previous"
 VPN_CONTAINER = "amneziawg"
 VPN_INTERFACE = "awg0"
-# The day of the month the VPN is rebuilt: recreating its container drops the tunnels for a few seconds.
-VPN_REBUILD_DAY = 1
+VPN_REBUILD_DAY = vpn.REBUILD_DAY
 # How long the new container gets to bring its interface up before the old image goes back.
 VPN_START_SECONDS = 15
 
@@ -194,6 +193,9 @@ def reboot_skip_reason(
     """
     if booted >= reboot_due_since(dt.datetime.fromtimestamp(now, dt.UTC)).timestamp():
         return "the VPS already rebooted this month"
+    if dt.datetime.fromtimestamp(now, dt.UTC).day == VPN_REBUILD_DAY:
+        # one change a night, so a problem after it points at the VPN's rebuild or at the reboot, not at both
+        return "the VPN is rebuilt tonight"
     if now - last_update < FRESH_UPDATE_SECONDS:
         return "an update that needs it was installed less than a day ago"
     if down := [name for name, state in states.items() if state.state != bots.UP]:
@@ -258,10 +260,12 @@ class Cleanup(commands.Cog):
         if dt.datetime.now(dt.UTC).day == VPN_REBUILD_DAY:
             try:
                 result = await rebuild_vpn()
-            except Exception:
-                log.exception("The VPN's monthly rebuild failed")
-            else:
                 log.info("The VPN's monthly rebuild: {}", result)
+                if result != "unchanged":
+                    # The VPN is the way into the VPS: a change to it should be seen, not only logged.
+                    await send_alert(self.bot, UPDATES, f"🛡️ The VPN's monthly rebuild: {result}, `{VPN_INTERFACE}` is up.")
+            except Exception:
+                log.exception("The VPN's monthly rebuild (or its message) failed")
 
         # Last: it ends with LalaBot stopping.
         try:

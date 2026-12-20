@@ -330,5 +330,5 @@ def test_vpn_versions() -> None:
 
 def test_vpn_built_line() -> None:
     line = vpn.built_line("2026-12-20T11:33:19.508061421Z\n")
-    assert line == "🛡️ VPN image built <t:1797766399:R>, rebuilt on the 1st of every month"
+    assert line == "🛡️ VPN image built <t:1797766399:R>, rebuilt on day 1 of every month"
     assert vpn.built_line(None).startswith("❔")

@@ -21,6 +21,8 @@ if TYPE_CHECKING:
     from collections.abc import Mapping
 
 IMAGE = "amneziawg:local"
+# The day of the month `ext.cleanup` rebuilds the image: recreating its container drops the tunnels for a few seconds.
+REBUILD_DAY = 1
 DOCKERFILE = Path("/home/ubuntu/amneziawg/Dockerfile")
 # Each AmneziaWG repo the Dockerfile builds, and the `ARG` that pins its version.
 SOURCES = {"amneziawg-go": "AWG_GO_VERSION", "amneziawg-tools": "AWG_TOOLS_VERSION"}
@@ -71,7 +73,7 @@ def built_line(created: str | None) -> str:
         return f"❔ VPN: no `{IMAGE}` image"
     # `2026-12-20T11:33:19.508061421Z`: nanoseconds are more than `fromisoformat` takes, and seconds are enough
     built = dt.datetime.fromisoformat(created.strip()[:19]).replace(tzinfo=dt.UTC)
-    return f"🛡️ VPN image built <t:{int(built.timestamp())}:R>, rebuilt on the 1st of every month"
+    return f"🛡️ VPN image built <t:{int(built.timestamp())}:R>, rebuilt on day {REBUILD_DAY} of every month"
 
 
 async def output_of(*args: str) -> str | None:

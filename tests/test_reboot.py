@@ -115,3 +115,10 @@ def test_reboot_skip_reason_skips() -> None:
     down = UP_STATES | {"alubot": BotState("failed", "running, unhealthy")}
     assert reason(states=down) == "not every bot is up (alubot: running, unhealthy)"
     assert reason(crashes={"irebot"}) == "irebot crashed in the last day"
+
+
+def test_no_reboot_on_the_night_of_the_vpn_rebuild() -> None:
+    # the 1st, with a reboot still due from last month: the VPN's rebuild gets the night to itself
+    first = dt.datetime(2027, 1, 1, 3, tzinfo=dt.UTC).timestamp()
+    assert reason(now=first, last_update=first - 2 * 86400) == "the VPN is rebuilt tonight"
+    assert reason(now=first + 86400, last_update=first - 2 * 86400) is None  # the next night it happens
