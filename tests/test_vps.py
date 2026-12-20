@@ -186,28 +186,39 @@ def test_reclaimed() -> None:
 
 
 class FakeDocker:
-    """Answers the VPN rebuild's commands like Docker would: images by tag, and whether ``awg0`` comes up."""
+    """Answers the VPN rebuild's commands like Docker's containerd image store would.
+
+    Images by tag, and an image whose last tag moves is gone; and whether ``awg0`` comes up.
+    """
 
     def __init__(self, *, comes_up: bool) -> None:
         self.tags = {cleanup.VPN_IMAGE: "sha256:old", cleanup.VPN_PREVIOUS_IMAGE: "sha256:older"}
         self.comes_up = comes_up
-        self.removed: list[str] = []
+        self.running = "sha256:old"
+
+    def find(self, image: str) -> str | None:
+        """An image's ID, by tag or by ID, or ``None`` when it's gone."""
+        return self.tags.get(image) or (image if image in self.tags.values() else None)
 
     # the same signature as `shell.run`
     async def run(self, *args: str, timeout: float = 60.0) -> tuple[int, str]:  # ruff: ignore[async-function-with-timeout]
         del timeout
         match args:
-            case ("docker", "image", "inspect", _, image):
-                return (0, self.tags[image]) if image in self.tags else (1, "No such image")
+            case ("docker", "image", "inspect", _, image) | ("docker", "image", "rm", image):
+                found = self.find(image)
+                return (0, found) if found else (1, f"No such image: {image}")
             case ("docker", "compose", "--file", _, "build", *_):
                 self.tags[cleanup.VPN_IMAGE] = "sha256:new"
+            case ("docker", "compose", "--file", _, "up", *_):
+                self.running = self.tags[cleanup.VPN_IMAGE]
             case ("docker", "exec", *_):
-                up = self.comes_up or self.tags[cleanup.VPN_IMAGE] == "sha256:old"
+                up = self.comes_up or self.running == "sha256:old"
                 return (0, "41002\n") if up else (1, "Unable to access interface: No such device")
-            case ("docker", "tag", image_id, tag):
-                self.tags[tag] = image_id
-            case ("docker", "image", "rm", image_id):
-                self.removed.append(image_id)
+            case ("docker", "tag", image, tag):
+                found = self.find(image)
+                if found is None:
+                    return 1, f"No such image: {image}"
+                self.tags[tag] = found
         return 0, ""
 
     async def run_checked(self, *args: str, timeout: float = 60.0) -> str:  # ruff: ignore[async-function-with-timeout]
@@ -228,7 +239,7 @@ def test_vpn_rebuild_keeps_the_old_image_as_previous(monkeypatch: pytest.MonkeyP
     docker = FakeDocker(comes_up=True)
     assert rebuild(monkeypatch, docker) == "rebuilt and recreated"
     assert docker.tags == {cleanup.VPN_IMAGE: "sha256:new", cleanup.VPN_PREVIOUS_IMAGE: "sha256:old"}
-    assert docker.removed == ["sha256:older"]
+    assert docker.running == "sha256:new"
 
 
 def test_vpn_rebuild_goes_back_to_the_old_image_when_the_vpn_doesnt_come_up(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -236,7 +247,7 @@ def test_vpn_rebuild_goes_back_to_the_old_image_when_the_vpn_doesnt_come_up(monk
     with pytest.raises(RuntimeError, match=r"back on the old image \(up: True\)"):
         rebuild(monkeypatch, docker)
     assert docker.tags[cleanup.VPN_IMAGE] == "sha256:old"
-    assert docker.removed == []
+    assert docker.running == "sha256:old"
 
 
 def texts_and_colour(view: discord.ui.LayoutView) -> tuple[list[str], discord.Colour | int | None]:

@@ -98,34 +98,34 @@ async def vpn_is_up() -> bool:
 async def rebuild_vpn() -> str:
     """Rebuild the VPN's image on the newest base images and recreate its container; returns what happened.
 
-    When the new container doesn't bring its interface up, the old image is tagged back and the container recreated
-    from it, and ``RuntimeError`` says so. Otherwise the old image stays as ``VPN_PREVIOUS_IMAGE``.
+    The running image is tagged ``VPN_PREVIOUS_IMAGE`` before the build: Docker's containerd image store deletes an
+    image the moment its last tag moves, so after the build the old image would be gone. When the new container
+    doesn't bring its interface up, the container goes back to that image, and ``RuntimeError`` says so.
     """
     old = await image_id(VPN_IMAGE)
+    if old is not None:
+        older = await image_id(VPN_PREVIOUS_IMAGE)
+        await shell.run_checked("docker", "tag", VPN_IMAGE, VPN_PREVIOUS_IMAGE)
+        if older is not None and older != old:
+            # the containerd store already deleted it with its last tag; the classic store keeps it dangling
+            await shell.run("docker", "image", "rm", older)
     # `--pull` gets the newest `alpine:3.24` and `golang:1.27-alpine3.24`, `--no-cache` the newest Alpine packages
     await shell.run_checked(*vpn_compose("build", "--pull", "--no-cache"), timeout=900)
-    new = await image_id(VPN_IMAGE)
-    if new == old:
+    # the build's layers (the Go toolchain is most of them): the next rebuild uses `--no-cache` anyway
+    await shell.run("docker", "builder", "prune", "--all", "--force", timeout=300)
+    if await image_id(VPN_IMAGE) == old:
         return "unchanged"
     await shell.run_checked(*vpn_compose("up", "--detach"), timeout=120)
     await asyncio.sleep(VPN_START_SECONDS)
-    if not await vpn_is_up():
-        if old is None:
-            msg = "The rebuilt VPN doesn't come up, and there's no old image to go back to"
-            raise RuntimeError(msg)
-        await shell.run_checked("docker", "tag", old, VPN_IMAGE)
-        await shell.run_checked(*vpn_compose("up", "--detach"), timeout=120)
-        msg = f"The rebuilt VPN didn't bring {VPN_INTERFACE} up, so it's back on the old image (up: {await vpn_is_up()})"
+    if await vpn_is_up():
+        return "rebuilt and recreated"
+    if old is None:
+        msg = "The rebuilt VPN doesn't come up, and there's no old image to go back to"
         raise RuntimeError(msg)
-    if old is not None:
-        # the image tagged `previous` until now has no tag left after this, so it goes
-        older = await image_id(VPN_PREVIOUS_IMAGE)
-        await shell.run_checked("docker", "tag", old, VPN_PREVIOUS_IMAGE)
-        if older is not None and older != old:
-            await shell.run("docker", "image", "rm", older)
-    # the build's layers (the Go toolchain is most of them): the next rebuild uses `--no-cache` anyway
-    await shell.run("docker", "builder", "prune", "--all", "--force", timeout=300)
-    return "rebuilt and recreated"
+    await shell.run_checked("docker", "tag", VPN_PREVIOUS_IMAGE, VPN_IMAGE)
+    await shell.run_checked(*vpn_compose("up", "--detach"), timeout=120)
+    msg = f"The rebuilt VPN didn't bring {VPN_INTERFACE} up, so it's back on the old image (up: {await vpn_is_up()})"
+    raise RuntimeError(msg)
 
 
 async def prune_images() -> dict[str, str]:
