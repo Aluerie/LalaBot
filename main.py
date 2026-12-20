@@ -144,7 +144,7 @@ class LalaBot(commands.Bot):
             await discord.Webhook.from_url(env.WEBHOOK_SPAM, client=self).send(
                 content, username="LalaBot", avatar_url=avatar_url
             )
-        except Exception:  # ruff: ignore[blind-except] - logged with its traceback, as a warning: no #errors ping
+        except Exception:  # ruff: ignore[catch-exception-or-base-exception] - logged with its traceback, as a warning: no #errors ping
             log.opt(exception=True).warning("Failed to announce that LalaBot is ready")
 
     async def on_interaction(self, interaction: discord.Interaction) -> None:

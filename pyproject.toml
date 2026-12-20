@@ -23,18 +23,18 @@ ignore = [
     "CPY",
     "D",
     "DOC",          # pydocstyle is off, so docstring sections are too
-    "no-self-use",  # cog commands and listeners have to be methods
+    "unused-self",  # cog commands and listeners have to be methods
     "try-except-in-loop",
     "ambiguous-unicode-character-string",
-    "function-call-in-dataclass-default-argument",
+    "function-call-in-dataclass-field-default",
     "suppressible-exception",
     "extraneous-parentheses",
     "any-type",
-    "f-string",
+    "str-format",
     "missing-trailing-comma",
     # Logging: we use `loguru` with `{}` formatting, these rules assume standard `logging` with `%s` formatting
-    "logging-too-many-args",
-    "logging-too-few-args",
+    "logging-too-many-arguments",
+    "logging-too-few-arguments",
 ]
 logger-objects = ["loguru.logger"] # so `blind-except` etc. know `logger.exception` logs the traceback
 
