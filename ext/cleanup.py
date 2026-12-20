@@ -1,6 +1,6 @@
 # Copyright (C) 2020-present, Irene Adler 💜 (@Aluerie).
 # Licensed under MPL-2.0, see the LICENSE file for details.
-"""The nightly housekeeping on the VPS: the bots' unused Docker images, and the VPN's monthly rebuild.
+"""The nightly housekeeping on the VPS: the bots' unused Docker images, the VPN's monthly rebuild and the monthly reboot.
 
 Every deploy pulls a new image of its bot (400-700 MB) and the old one stays behind. The deploys prune their own bot's
 unused images too, but only those older than a week, so a busy day of deploys piled up 6 GB. ghcr.io keeps every
@@ -9,6 +9,11 @@ commit's image, so a rollback pulls it again: on the VPS only the images in use 
 The VPN (AmneziaWG) is the one image built on the VPS itself, from ``~/amneziawg`` (no registry has an arm64 one), so
 nothing else ever updates it. Once a month it's rebuilt on the newest Alpine and Go base images (their tags float on
 the patch version), the container is recreated, and if ``awg0`` doesn't come up the old image goes back.
+
+unattended-upgrades installs kernel updates but never reboots. Once a month the VPS reboots by itself when updates wait
+for it: a short planned outage, and a boot that's known to work, instead of a manual /reboot. It's due from the
+``REBOOT_DAY`` of each month (a /reboot since then counts), and waits a night when the updates are fresh or a bot isn't
+well, trying again every night until it happens. scripts/check_updates.sh alerts if it hasn't for ``35`` days.
 """
 
 from __future__ import annotations
@@ -16,16 +21,21 @@ from __future__ import annotations
 import asyncio
 import datetime as dt
 import re
+import time
 from typing import TYPE_CHECKING, override
 
 from discord.ext import commands, tasks
 
-from .utils import const, shell, vpn
+from .utils import bots, const, reboot, shell, vpn
+from .utils.alerts import UPDATES, send_alert
 from .utils.bots import SOURCE_LABEL
+from .utils.container_events import ContainerEvent, read_history
 from .utils.logs import prefixed_logger
 from .utils.systemd import is_systemd_service
 
 if TYPE_CHECKING:
+    from collections.abc import Iterable
+
     from main import LalaBot
 
 
@@ -137,8 +147,90 @@ async def prune_images() -> dict[str, str]:
     }
 
 
+# The day of the month the monthly reboot is due from: two weeks from the VPN's rebuild, so a problem after either one
+# points at it. At most 28, so every month has it.
+REBOOT_DAY = 15
+# Updates this fresh wait a night: a chance to look at them before they're in use.
+FRESH_UPDATE_SECONDS = 86400
+# A container that crashed this recently: no reboot, it would make the crash harder to look into.
+RECENT_CRASH_SECONDS = 86400
+
+
+def reboot_due_since(now: dt.datetime) -> dt.datetime:
+    """The start of the last ``REBOOT_DAY`` (this month's, or last month's before it): a boot after it is this month's."""
+    start = now.replace(day=REBOOT_DAY, hour=0, minute=0, second=0, microsecond=0)
+    if now >= start:
+        return start
+    last_month = start.replace(day=1) - dt.timedelta(days=1)
+    return last_month.replace(day=REBOOT_DAY)
+
+
+def crashed(events: Iterable[ContainerEvent]) -> set[str]:
+    """The containers that exited by themselves with an error in ``events`` (a ``die`` with no ``kill`` before it)."""
+    stopping: set[str] = set()
+    result: set[str] = set()
+    for event in events:
+        if event.action == "kill":
+            stopping.add(event.name)
+        elif event.action == "die":
+            if event.name not in stopping and event.exit_code:
+                result.add(event.name)
+            stopping.discard(event.name)
+    return result
+
+
+def reboot_skip_reason(
+    *,
+    now: float,
+    last_update: float,
+    booted: float,
+    states: dict[str, bots.BotState],
+    crashes: set[str],
+) -> str | None:
+    """Why the monthly reboot shouldn't happen tonight, though updates wait for it, or ``None`` when it should.
+
+    ``last_update`` is when the latest of those updates was installed, ``booted`` the boot time, ``states`` every bot's
+    state, and ``crashes`` the containers that crashed in the last ``RECENT_CRASH_SECONDS``.
+    """
+    if booted >= reboot_due_since(dt.datetime.fromtimestamp(now, dt.UTC)).timestamp():
+        return "the VPS already rebooted this month"
+    if now - last_update < FRESH_UPDATE_SECONDS:
+        return "an update that needs it was installed less than a day ago"
+    if down := [name for name, state in states.items() if state.state != bots.UP]:
+        return f"not every bot is up ({', '.join(f'{name}: {states[name].detail}' for name in down)})"
+    if crashes:
+        return f"{', '.join(sorted(crashes))} crashed in the last day"
+    return None
+
+
+async def monthly_reboot(bot: LalaBot) -> None:
+    """Reboot the VPS when it's due and nothing speaks against it (``reboot_skip_reason``), saying so in #errors."""
+    now = time.time()
+    required_since = reboot.reboot_required_since()
+    if required_since is None:
+        log.info("No monthly reboot tonight: no updates wait for a reboot")
+        return
+    reason = reboot_skip_reason(
+        now=now,
+        last_update=reboot.REBOOT_REQUIRED_FILE.stat().st_mtime,
+        booted=reboot.boot_time(),
+        states=await bots.bot_states(),
+        crashes=crashed(read_history(since=now - RECENT_CRASH_SECONDS)),
+    )
+    if reason is not None:
+        log.info("No monthly reboot tonight: {}", reason)
+        return
+    packages = reboot.reboot_packages()
+    updates = f" ({', '.join(f'`{name}`' for name in packages)})" if packages else ""
+    log.info("Monthly reboot for the updates waiting since {}{}", required_since, updates)
+    await send_alert(bot, UPDATES, f"🔁 Monthly reboot for the updates{updates}: back in a minute or two.")
+    returncode, output = await reboot.reboot(None)
+    if returncode != 0:
+        log.error("The monthly reboot failed: sudo systemctl reboot exited with code {}: {}", returncode, output.strip())
+
+
 class Cleanup(commands.Cog):
-    """Removes the bots' unused Docker images every night, and rebuilds the VPN's image once a month (prod only)."""
+    """Removes the bots' unused Docker images every night, rebuilds the VPN monthly, reboots monthly (prod only)."""
 
     def __init__(self, bot: LalaBot) -> None:
         self.bot: LalaBot = bot
@@ -154,7 +246,7 @@ class Cleanup(commands.Cog):
 
     @tasks.loop(time=CLEANUP_TIME)
     async def daily_cleanup(self) -> None:
-        """Prune the bots' old images (/vps shows how much space the unused ones take); rebuild the VPN monthly."""
+        """Prune the bots' old images (/vps shows how much space the unused ones take); the monthly VPN and reboot."""
         # An exception would stop the loop for good, so log it (and #errors gets it) and try again tomorrow.
         try:
             freed = await prune_images()
@@ -163,14 +255,19 @@ class Cleanup(commands.Cog):
         else:
             log.info("Pruned the bots' unused images: {}", ", ".join(f"{name} {size}" for name, size in freed.items()))
 
-        if dt.datetime.now(dt.UTC).day != VPN_REBUILD_DAY:
-            return
+        if dt.datetime.now(dt.UTC).day == VPN_REBUILD_DAY:
+            try:
+                result = await rebuild_vpn()
+            except Exception:
+                log.exception("The VPN's monthly rebuild failed")
+            else:
+                log.info("The VPN's monthly rebuild: {}", result)
+
+        # Last: it ends with LalaBot stopping.
         try:
-            result = await rebuild_vpn()
+            await monthly_reboot(self.bot)
         except Exception:
-            log.exception("The VPN's monthly rebuild failed")
-        else:
-            log.info("The VPN's monthly rebuild: {}", result)
+            log.exception("The monthly reboot failed")
 
 
 async def setup(bot: LalaBot) -> None:

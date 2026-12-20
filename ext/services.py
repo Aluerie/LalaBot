@@ -25,8 +25,8 @@ from discord.ext import commands
 
 from settings import env
 
-from .utils import apt, bots, cards, const, shell, vpn
-from .utils.alerts import ALERTS_WEBHOOK_URL_FILE
+from .utils import apt, bots, cards, const, reboot, shell, vpn
+from .utils.alerts import ALERTS_WEBHOOK_URL_FILE, UPDATES, send_alert
 from .utils.healthchecks import Check, fetch_checks
 from .utils.logs import prefixed_logger
 from .utils.systemd import monotonic_to_unix, show_services
@@ -69,7 +69,6 @@ def codeblock(text: str, limit: int = 1800) -> str:
     return f"```\n{text.strip()[-limit:]}\n```"
 
 
-REBOOT_REQUIRED_FILE = Path("/var/run/reboot-required")
 # The timer's service that runs the VPS's own checks (disk, memory, recoveries, updates); see scripts/.
 MONITORING_SERVICE = "vps-resources"
 # Same thresholds as scripts/check_resources.sh, which alerts on them.
@@ -93,7 +92,7 @@ async def output_of(*args: str) -> str | None:
 
 def resource_lines() -> list[str]:
     """Lines of /vps about uptime, load, memory and disk, read from ``/proc`` and the file system."""
-    boot = round(time.time() - float(Path("/proc/uptime").read_text(encoding="utf-8").split()[0]))
+    boot = round(reboot.boot_time())
     load = os.getloadavg()
     cpus = os.cpu_count() or 1
     meminfo = {
@@ -117,14 +116,6 @@ def resource_lines() -> list[str]:
         f"{memory_mark} Memory: {memory}",
         f"{disk_mark} Disk: {disk_used}",
     ]
-
-
-def reboot_line() -> str:
-    """Line of /vps about whether installed updates wait for a reboot, and since when."""
-    if not REBOOT_REQUIRED_FILE.exists():
-        return "✅ No reboot needed"
-    since = round(REBOOT_REQUIRED_FILE.stat().st_mtime)
-    return f"⚠️ Needs a reboot for installed updates since <t:{since}:R>"
 
 
 def json_lines(output: str | None) -> list[dict[str, Any]]:
@@ -222,7 +213,7 @@ async def vps_sections() -> list[list[str]]:  # ruff: ignore[too-many-locals]
         lines.append("❔ Updates: `apt list` failed")
     else:
         lines.extend(apt.updates_lines(*apt.parse_upgradable(upgradable)))
-    lines.append(reboot_line())
+    lines.append(reboot.reboot_line())
 
     if failed_units is None:
         lines.append("❔ Failed units: `systemctl --failed` failed")
@@ -319,30 +310,6 @@ def format_version_line(
     return line
 
 
-# Written right before /reboot reboots the VPS, so LalaBot knows after the boot where to say that it's back.
-REBOOT_MARKER = const.STATE_DIR / "reboot.json"
-
-
-def write_reboot_marker(channel_id: int) -> None:
-    """Remember the channel /reboot was used in and the time, for the "back up" message after the boot."""
-    REBOOT_MARKER.parent.mkdir(parents=True, exist_ok=True)
-    REBOOT_MARKER.write_text(json.dumps({"channel_id": channel_id, "time": time.time()}))
-
-
-def pop_reboot_marker() -> tuple[int, float] | None:
-    """Read and delete the marker of a /reboot: the channel ID and the time of the reboot, or ``None``."""
-    try:
-        data = json.loads(REBOOT_MARKER.read_text())
-        return int(data["channel_id"]), float(data["time"])
-    except FileNotFoundError:
-        return None
-    except ValueError, KeyError, TypeError:
-        log.opt(exception=True).warning("Ignoring a broken reboot marker")
-        return None
-    finally:
-        REBOOT_MARKER.unlink(missing_ok=True)
-
-
 class ConfirmReboot(discord.ui.View):
     """Reboot / Cancel buttons under /reboot's question, for the owner only."""
 
@@ -366,13 +333,8 @@ class ConfirmReboot(discord.ui.View):
         self.stop()
         log.info("Rebooting the VPS, as {} confirmed", interaction.user)
         await interaction.response.edit_message(content="🔁 Rebooting the VPS, back in a minute or two.", view=None)
-        if interaction.channel_id is not None:
-            write_reboot_marker(interaction.channel_id)
-        # `systemctl reboot` only queues the reboot and returns; systemd then stops every service, LalaBot included.
-        returncode, output = await shell.run("sudo", "systemctl", "reboot")
+        returncode, output = await reboot.reboot(interaction.channel_id)
         if returncode != 0:
-            log.warning("sudo systemctl reboot exited with code {}: {}", returncode, output.strip())
-            pop_reboot_marker()
             await interaction.followup.send(
                 f"❌ `sudo systemctl reboot` exited with code {returncode}.\n{codeblock(output)}"
             )
@@ -910,23 +872,26 @@ class Services(commands.Cog):
             return
         view = ConfirmReboot()
         await interaction.response.send_message(
-            f"🔁 Reboot the VPS? Every bot goes down for a minute or two.\n{reboot_line()}", view=view
+            f"🔁 Reboot the VPS? Every bot goes down for a minute or two.\n{reboot.reboot_line()}", view=view
         )
         view.message = await interaction.original_response()
 
     @commands.Cog.listener()
     async def on_ready(self) -> None:
-        """Say "back up" in the channel /reboot was used in, with how long the reboot took."""
+        """Say "back up" where the reboot was asked for (/reboot's channel, or #errors for the monthly one)."""
         # `on_ready` also fires after reconnects, but the marker is gone after the first time.
-        if (marker := pop_reboot_marker()) is None:
+        if (marker := reboot.pop_reboot_marker()) is None:
             return
         channel_id, rebooted_at = marker
-        log.info("The VPS is back up, the reboot took {} s", round(time.time() - rebooted_at))
+        took = round(time.time() - rebooted_at)
+        log.info("The VPS is back up, the reboot took {} s", took)
+        content = f"✅ The VPS is back up, the reboot took {took} s.\n{reboot.reboot_line()}"
+        if channel_id is None:
+            await send_alert(self.bot, UPDATES, content)
+            return
         channel = self.bot.get_channel(channel_id) or await self.bot.fetch_channel(channel_id)
         if isinstance(channel, discord.abc.Messageable):
-            await channel.send(
-                f"✅ The VPS is back up, the reboot took {round(time.time() - rebooted_at)} s.\n{reboot_line()}"
-            )
+            await channel.send(content)
 
 
 async def setup(bot: LalaBot) -> None:

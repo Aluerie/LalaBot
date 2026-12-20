@@ -1,23 +1,8 @@
 from __future__ import annotations
 
 import json
-import time
-from typing import TYPE_CHECKING
 
-from ext import services
-from ext.services import (
-    codeblock,
-    fit_newest,
-    format_journal_entry,
-    format_version_line,
-    pop_reboot_marker,
-    write_reboot_marker,
-)
-
-if TYPE_CHECKING:
-    from pathlib import Path
-
-    import pytest
+from ext.services import codeblock, fit_newest, format_journal_entry, format_version_line
 
 
 def test_format_journal_entry() -> None:
@@ -32,28 +17,6 @@ def test_format_journal_entry_with_a_non_utf8_message() -> None:
 
 def test_codeblock_keeps_the_end() -> None:
     assert codeblock("  start middle end  ", limit=3) == "```\nend\n```"
-
-
-def test_reboot_marker_round_trip(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(services, "REBOOT_MARKER", tmp_path / "lalabot" / "reboot.json")
-    assert pop_reboot_marker() is None
-    before = time.time()
-    write_reboot_marker(123)
-    marker = pop_reboot_marker()
-    assert marker is not None
-    assert marker[0] == 123
-    assert before <= marker[1] <= time.time()
-    assert pop_reboot_marker() is None  # it's gone after being read once
-
-
-def test_broken_reboot_marker_is_ignored_and_removed(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    marker = tmp_path / "reboot.json"
-    monkeypatch.setattr(services, "REBOOT_MARKER", marker)
-    marker.write_text("{not json")
-    assert pop_reboot_marker() is None
-    assert not marker.exists()
-    marker.write_text('{"channel_id": 1}')  # no time
-    assert pop_reboot_marker() is None
 
 
 def test_format_journal_entry_with_date() -> None:

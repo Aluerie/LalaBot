@@ -27,6 +27,7 @@ set by `kind` in [ext/utils/const.py](ext/utils/const.py); the commands work the
   pending updates (the security ones and, by name, the ones waiting for `sudo apt upgrade`), whether it needs a reboot, failed systemd units, PostgreSQL clusters, the ngrok tunnel,
   when the VPN's image was built and whether AmneziaWG has a newer version, and whether the monitoring checks below pass.
 * `/reboot` — reboot the VPS after a confirmation button; LalaBot says when it's back and how long it took.
+  It rarely needs one: the VPS reboots by itself once a month for its updates (see Housekeeping below).
 * `/report [days]` — every bot's uptime, crashes and restarts, and the VPS's reboots, over the last days (7 by default),
   and the updates waiting for `sudo apt upgrade`.
   It's also posted to its forum post every Monday at 09:00 UTC, once `WEEKLY_REPORT_THREAD_ID` is set.
@@ -87,7 +88,8 @@ A bot can't report its own crash, so the monitoring lives outside the bots it wa
   the ngrok agent for its tunnel (IreBot's public URL) and posts when it's been down for two checks in a row,
   reminds every 6 hours, and posts again once it's back.
 * **Updates** — the same timer runs [scripts/check_updates.sh](scripts/check_updates.sh), which posts when security
-  updates have been pending for a week (so unattended-upgrades is broken) or the VPS has needed a reboot for a week.
+  updates have been pending for a week (so unattended-upgrades is broken) or the VPS has needed a reboot for 35 days
+  (so the monthly reboot below didn't happen).
   unattended-upgrades installs only security updates: Docker, ngrok and Ubuntu's other updates wait for a manual
   `sudo apt upgrade`, which the weekly report lists by name every Monday.
 * **The monitoring itself** — the timer's last step, [scripts/ping_monitoring.sh](scripts/ping_monitoring.sh),
@@ -103,6 +105,10 @@ A bot can't report its own crash, so the monitoring lives outside the bots it wa
   Alpine and Go, and goes back to the old image if the VPN doesn't come up. AmneziaWG's own versions are pinned in
   `~/amneziawg/Dockerfile`: `/vps` and the weekly report say when GitHub has a newer tag. Dependabot opens a monthly pull request
   with LalaBot's package and GitHub Actions updates.
+  From the 15th of every month it reboots the VPS when installed updates (usually a new kernel) wait for a reboot,
+  which unattended-upgrades never does by itself. It posts "🔁 Monthly reboot" in #errors and "✅ back" after the boot.
+  It waits a night while the update is less than a day old, a bot isn't up or a container crashed in the last day,
+  and tries again every night until it reboots; a `/reboot` since the 15th counts as that month's.
 * **LalaBot's Discord status** — every minute LalaBot checks the bots (itself included) and shows the result
   in its status: 🟢 online "All 4 bots up", 🟡 idle while one is (re)starting, 🔴 Do Not Disturb when one is down.
 * **Alert senders** — every kind of alert above posts through the webhook under its own name and avatar

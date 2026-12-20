@@ -74,7 +74,7 @@ There are four layers, each catching what the others can't:
 | Disk ≥ 90% full or < 10% memory available | `check_resources.sh` | ⚠️ in #🦄errors, reminder every 6 h, ✅ when fine | ❌ |
 | The ngrok tunnel (IreBot's public URL) is down for 5+ min | `check_tunnel.sh` | 🌐 in #🦄errors, reminder every 6 h, ✅ when back | usually: `ngrok.service` restarts itself |
 | Security updates not installed for 7 days | `check_updates.sh` | ⚠️ daily until fixed, then ✅ | ❌ |
-| VPS needs a reboot for 7 days | `check_updates.sh` | ⚠️ daily, then ✅ | ❌, use `/reboot` |
+| VPS needs a reboot for 35 days (the monthly reboot didn't happen) | `check_updates.sh` | ⚠️ daily, then ✅ | ❌, use `/reboot` |
 | The monitoring itself breaks (timer, a check, the webhook) | `ping_monitoring.sh` → healthchecks.io | email / healthchecks.io app | ❌ |
 | A scheduled job (reminder, birthday…) keeps failing or is stuck | LalaBot's job check, every 5 min | 🗓️ in #🦄errors with buttons | sometimes, on the next retry |
 | The daily backup fails | LalaBot | ❌ message in the backups forum post + healthchecks.io `/fail` | retries tomorrow |
@@ -237,7 +237,7 @@ Each message can also choose its own sender name and avatar, so every kind of al
 |---|---|---|---|
 | 🚑 | LalaBot · Crashes | 💥 crashed, 🌐 tunnel down, ✅ back up | `ext/containers.py`, `notify_failure.sh`, `check_recoveries.sh`, `check_tunnel.sh` |
 | 💾 | LalaBot · Disk & RAM | ⚠️ low, ✅ enough again | `check_resources.sh` |
-| 📦 | LalaBot · Updates | ⚠️ updates or a reboot waiting, ✅ done | `check_updates.sh` |
+| 📦 | LalaBot · Updates | ⚠️ updates or a reboot waiting, ✅ done; 🔁 the monthly reboot, ✅ back | `check_updates.sh`, `ext/cleanup.py` |
 | 🗓️ | LalaBot · Jobs | scheduled job problems | `ext/jobs.py` |
 | 🐛 | LalaBot · Errors | LalaBot's own errors | `ErrorAlertSink` in `ext/utils/alerts.py` |
 
@@ -298,11 +298,19 @@ LalaBot's own crash comes from the script instead, in systemd's words:
 - *When:* security updates have been pending for 7 days. Reminds daily. *Then:* ✅ "The VPS's security updates are installed."
 - The bots' images get their updates separately: every deploy, and a weekly rebuild, pulls the newest Python base image.
 
+#### 🔁 Monthly reboot
+
+> 🔁 Monthly reboot for the updates (`linux-image-6.8.0-1020-oracle`, …): back in a minute or two.
+
+> ✅ The VPS is back up, the reboot took 41 s.
+
+- *From:* [ext/cleanup.py](../ext/cleanup.py), no ping: it's planned. See the nightly housekeeping below for when it runs and when it waits.
+
 #### 🔁 Reboot needed
 
-> @error ping ⚠️ The VPS needs a reboot to finish installing updates: `sudo reboot` (for 7 days)
+> @error ping ⚠️ The VPS still needs a reboot to finish installing updates, the monthly one didn't happen (LalaBot's log says why): `/reboot` (for 35 days)
 
-- *From:* the same script. Ubuntu creates `/var/run/reboot-required` when an update (usually a new kernel) needs a reboot; the alert fires once that file is a week old.
+- *From:* the same script. Ubuntu creates `/var/run/reboot-required` when an update (usually a new kernel) needs a reboot, and rewrites it with each such update, so the script notes when it first saw the file (`state/vps-updates/reboot-since`). The alert fires 35 days after that: the monthly reboot should have happened by then. `journalctl -u lalabot --grep "monthly reboot"` says why it didn't.
 - *Fix:* `/reboot` in Discord. *Then:* ✅ "The VPS is rebooted, the updates are in use."
 
 ### 🗓️ In #🦄errors, about scheduled jobs
@@ -347,7 +355,7 @@ LalaBot's own crash comes from the script instead, in systemd's words:
 - **#spam**: "✅ … is up on `<commit>`" from each bot (and LalaBot, posting with its own name and avatar) every time it gets ready. After a deploy it confirms the new commit runs; seeing it repeatedly *without* a deploy means a bot keeps restarting.
 - **Backups forum post**: a `.sql` file every day at 18:05 UTC. On failure: "❌ Daily database backup failed, see `/journal lalabot`." with a ping.
 - **Weekly report forum post**: every Monday 09:00 UTC, each bot's uptime %, downtime, crashes, auto-restarts and starts over 7 days, plus VPS reboots and the updates waiting for `sudo apt upgrade`.
-- **After `/reboot`**: "✅ The VPS is back up, the reboot took N s." in the channel where I ran it.
+- **After `/reboot`**: "✅ The VPS is back up, the reboot took N s." in the channel where I ran it (after the monthly reboot: in #errors).
 - **Each bot's error webhook**: exceptions that *don't* kill the bot (a failed command, a broken task) go to #🦄errors through `shared`'s `ErrorNotificationManager`, each bot through its own webhook, so the sender name tells them apart (a test bot only logs them). That's separate from this setup but covers the "running, but something inside failed" case.
 
 ### 💜 In Twitch chat
@@ -439,11 +447,13 @@ LalaBot deploys the old way (`.github/workflows/deploy.yml`): `check`, then over
 ### 🔁 `/reboot`
 
 1. `/reboot` shows "Reboot the VPS?" with **Reboot** / **Cancel** buttons (only I can press them; they expire after a minute).
-2. **Reboot**: LalaBot writes `~/LalaBot/state/reboot.json` (the channel and the time), then runs `sudo systemctl reboot`.
+2. **Reboot**: LalaBot writes `~/LalaBot/state/reboot.json` (the channel and the time), then runs `sudo systemctl reboot` ([ext/utils/reboot.py](../ext/utils/reboot.py)).
 3. systemd stops LalaBot and the Docker daemon, which stops every container cleanly (no crash alerts), reboots, and starts everything again.
 4. When LalaBot is back online, it finds the marker file, posts "✅ The VPS is back up, the reboot took N s." in that channel, and deletes the file.
 
 LalaBot stops before Docker, so its history file never sees the containers' stops during a reboot: the weekly report counts those ~40 seconds as uptime.
+
+The monthly reboot ([ext/cleanup.py](../ext/cleanup.py)) goes the same way, with no channel in the marker: both its messages go to #errors.
 
 ---
 
@@ -476,6 +486,7 @@ The `ubuntu` user can read the whole journal without `sudo` (it's in the `adm` g
 
 **[ext/cleanup.py](../ext/cleanup.py)**: the nightly housekeeping, at 03:00 UTC (prod only, before the Monday rebuilds).
 - Every night, `docker image prune` per bot: its images (by their `org.opencontainers.image.source` label, like the deploys) that no container uses and that are older than a day. Never other images (the VPN's is built on the VPS and exists nowhere else) and never volumes. ghcr.io keeps the last 10 images for a rollback. `/vps` shows how much the unused images take.
+- Last, the monthly reboot, since it ends with LalaBot stopping. unattended-upgrades installs kernel updates but never reboots, and a VPS that hasn't rebooted for months has never tried its pile of changes together at boot. So from the 15th of each month (two weeks from the VPN's rebuild, so a problem after either points at it), LalaBot reboots when `/var/run/reboot-required` exists, through the same marker as `/reboot`. It's due once per month: a boot (also a `/reboot`) since the last 15th means it's done. Every night until then it checks, and waits when the newest such update is less than a day old (a chance to look at it first; the file's own time is the newest update's), a bot isn't up, or a container crashed in the last day (a reboot would make that harder to look into). Those waits are only logged (`No monthly reboot tonight: …`); `check_updates.sh` alerts after 35 days.
 - On the 1st of the month, the VPN's rebuild. Its image is the one built on the VPS (`~/amneziawg`, since no registry has an arm64 AmneziaWG), so nothing else ever updates it. `docker compose build --pull --no-cache` gets the newest `alpine:3.24` and `golang:1.27-alpine3.24` (tags that float on the patch version) and the newest Alpine packages; before it, the running image is tagged `amneziawg:previous` (Docker's containerd image store deletes an image as soon as its last tag moves). Then `docker compose up -d` recreates the container, which drops the tunnels for a few seconds. If `awg show awg0` doesn't answer 15 s later, `previous` is tagged back and the container recreated from it, and the error goes to #errors. Otherwise `previous` stays for a manual rollback. The build cache (mostly the Go toolchain) is removed either way. The AmneziaWG versions themselves stay pinned in the Dockerfile: a new one is a manual change, which `/vps` and the weekly report point out ([ext/utils/vpn.py](../ext/utils/vpn.py) compares the pinned `ARG`s with the repos' newest tags from `git ls-remote --tags`, since amneziawg-go publishes no GitHub releases).
 
 **[ext/health.py](../ext/health.py)**: LalaBot's own healthcheck. Every 5 min it pings `HEALTHCHECK_URL`, but only when connected to Discord (`is_ready()` *and* `ws.open`: `is_ready()` alone stays true while discord.py reconnects). Only in prod, so running LalaBot in dev can't hide an outage.
@@ -516,7 +527,9 @@ The `ubuntu` user can read the whole journal without `sudo` (it's in the `adm` g
 
 **[ext/utils/alerts.py](../ext/utils/alerts.py)**: the alerts channel. `ALERTS_WEBHOOK_URL_FILE` (`~/LalaBot/state/alert-webhook-url`), `send_alert()`: post through that webhook, with buttons when given a view and the error ping role's mention when asked. `ErrorAlertSink`: a loguru sink for ERROR records (LalaBot's and discord.py's), which posts each with the end of its traceback and a ping. The same error (the same log call, and exception type) goes out at most once an hour, so a loop failing every minute doesn't flood the channel, and its own failures to send are only logged, so a dead webhook can't loop.
 
-**[ext/utils/logs.py](../ext/utils/logs.py)**: logging, with loguru like the other bots (a copy of `shared`'s setup). Each module logs through `prefixed_logger("💾")`, so its lines start with its emoji: 🤖 main, 💾 backup, 🧹 cleanup, 🔃 cmd, 🐳 containers, 🩺 health, ⏰ jobs, 👀 presence, 📈 report, 🔧 services, 🚨 alerts, 🐚 shell, 🐧 systemd. discord.py's standard `logging` records go through loguru too (`InterceptHandler`). In prod every line starts with its syslog priority (`<4>` for a warning), which journald turns into the entry's priority, so `journalctl -u lalabot -p warning` shows only the problems, tracebacks included. Every slash command and button use is logged with who did it, and every shell command LalaBot runs too, at DEBUG (`LOG_LEVEL=DEBUG` in `.env`).
+**[ext/utils/logs.py](../ext/utils/logs.py)**: logging, with loguru like the other bots (a copy of `shared`'s setup). Each module logs through `prefixed_logger("💾")`, so its lines start with its emoji: 🤖 main, 💾 backup, 🧹 cleanup, 🔃 cmd, 🐳 containers, 🩺 health, ⏰ jobs, 👀 presence, 📈 report, 🔧 services, 🔁 reboot, 🚨 alerts, 🐚 shell, 🐧 systemd. discord.py's standard `logging` records go through loguru too (`InterceptHandler`). In prod every line starts with its syslog priority (`<4>` for a warning), which journald turns into the entry's priority, so `journalctl -u lalabot -p warning` shows only the problems, tracebacks included. Every slash command and button use is logged with who did it, and every shell command LalaBot runs too, at DEBUG (`LOG_LEVEL=DEBUG` in `.env`).
+
+**[ext/utils/reboot.py](../ext/utils/reboot.py)**: rebooting the VPS, for `/reboot` and the monthly reboot: `reboot()` (the marker, then `sudo systemctl reboot`), the marker file, `boot_time()`, and whether updates wait for a reboot and since when (`check_updates.sh`'s note of when it first saw the file, since the file's own time is the newest update's).
 
 **[ext/utils/forum.py](../ext/utils/forum.py)**: `get_thread()`: fetch a forum post by ID (archived posts aren't cached, so it fetches).
 
@@ -556,7 +569,7 @@ All are plain POSIX `sh` (run with `/bin/sh`, which is `dash` on Ubuntu), run as
 
 **[scripts/check_resources.sh](../scripts/check_resources.sh)**: disk (`df /`, alert at ≥ 90% used) and memory (`/proc/meminfo` `MemAvailable`, alert at ≤ 10%). Alert, remind every 6 h, "✅ again" when resolved.
 
-**[scripts/check_updates.sh](../scripts/check_updates.sh)**: security updates (`apt list --upgradable`, lines from a `-security` source) pending for 7+ days, and `/var/run/reboot-required` older than 7 days. Alert, remind daily, "✅" when resolved.
+**[scripts/check_updates.sh](../scripts/check_updates.sh)**: security updates (`apt list --upgradable`, lines from a `-security` source) pending for 7+ days, and `/var/run/reboot-required` there for 35+ days. It notes when each started (`state/vps-updates/*-since`). Alert, remind daily, "✅" when resolved.
 
 **[scripts/check_tunnel.sh](../scripts/check_tunnel.sh)**: the ngrok tunnel, from the agent's local API. Alerts when it's been down on two checks in a row, reminds every 6 h, "✅ back" when it is.
 
@@ -580,7 +593,7 @@ All are plain POSIX `sh` (run with `/bin/sh`, which is `dash` on Ubuntu), run as
 
 **[.github/workflows/deploy.yml](../.github/workflows/deploy.yml)**: LalaBot's deploy (see the walkthrough).
 
-**[tests/](../tests/)**: pytest tests for the pure logic: report math, the container watcher's crash rules and alerts, backup check, journal formatting, `/versions` lines, job alerts, the reboot marker, timestamps, `SIGTERM`. Run with `uv run pytest`.
+**[tests/](../tests/)**: pytest tests for the pure logic: report math, the container watcher's crash rules and alerts, backup check, journal formatting, `/versions` lines, job alerts, the reboot marker and when the monthly reboot waits, timestamps, `SIGTERM`. Run with `uv run pytest`.
 
 **[TODO.md](../TODO.md)**: pending server chores and ideas.
 

@@ -23,9 +23,9 @@ All of it can be deleted. The worst that happens is a repeated alert, or a missi
 | --- | --- | --- |
 | `container-events.jsonl` | every Docker event of the bots' containers, about two months, for `/report` and for catching up after LalaBot's restarts | `ext/containers.py` |
 | `job-alerts.json` | which scheduled-job problems were already reported, and up to when the history was checked | `ext/jobs.py` |
-| `reboot.json` | only between `/reboot` and LalaBot coming back: where to post "the VPS is back up" | `ext/services.py` |
+| `reboot.json` | only between a reboot (`/reboot` or the monthly one) and LalaBot coming back: where to post "the VPS is back up" | `ext/utils/reboot.py` |
 | `notify-failure/lalabot.service` | LalaBot's own crash alert throttle (`LAST_SENT SUPPRESSED`); its modification time is the last crash | `scripts/notify_failure.sh` |
 | `notify-recovery/lalabot.service` | the last LalaBot crash already announced as "back up" | `scripts/check_recoveries.sh` |
 | `vps-resources/` | which disk and memory alerts are active, and when they were last sent | `scripts/check_resources.sh` |
-| `vps-updates/` | since when security updates are pending, and which update alerts are active | `scripts/check_updates.sh` |
+| `vps-updates/` | since when security updates are pending and a reboot is needed (LalaBot reads the latter too), and which update alerts are active | `scripts/check_updates.sh` |
 | `ngrok/` | since when the ngrok tunnel is down, and when its alert was last sent | `scripts/check_tunnel.sh` |

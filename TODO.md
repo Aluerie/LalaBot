@@ -26,17 +26,6 @@ The old clusters are kept stopped as a fallback for a week; once the bots and th
 4. On the dev machine, uninstall the native PostgreSQL 17 (Windows service `postgresql-x64-17`): since 2026-11-27 the bots use
    the `dev-db` container (PostgreSQL 19, port 5433, `make db`). Check first that nothing else needs it.
 
-## 🔁 Reboot the VPS by itself when updates need it (maybe)
-
-unattended-upgrades installs kernel updates but never reboots, so `scripts/check_updates.sh` alerts after a week
-and `/reboot` is a manual step. LalaBot could do it on its own instead:
-
-* At a quiet time, e.g. Sundays 05:00 UTC, check `/var/run/reboot-required`; if it exists, post "🔁 Rebooting
-  for updates" to the bot-feeds forum and run `sudo systemctl reboot`, then post "✅ back" after the boot
-  (`/reboot`'s marker file already does that part).
-* Skip it when the file is younger than a day, so a fresh update gets a chance to be looked at first.
-* Decide whether it's wanted at all: it trades a manual reboot for a short planned outage every few weeks.
-
 ## 🐳 Move PostgreSQL into Docker (maybe)
 
 The bots run in Docker and use the host's PostgreSQL 19 through its mounted Unix socket (peer authentication).
