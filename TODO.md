@@ -37,10 +37,10 @@ and `/reboot` is a manual step. LalaBot could do it on its own instead:
 * Skip it when the file is younger than a day, so a fresh update gets a chance to be looked at first.
 * Decide whether it's wanted at all: it trades a manual reboot for a short planned outage every few weeks.
 
-## 🐳 Move PostgreSQL into Docker (maybe, after the bots are in containers)
+## 🐳 Move PostgreSQL into Docker (maybe)
 
-The bots move to Docker first and keep using the host's PostgreSQL 19 (through `host-gateway`).
-Moving the database into the compose stack later is optional; decide once the bots run fine in containers.
+The bots run in Docker and use the host's PostgreSQL 19 through its mounted Unix socket (peer authentication).
+Moving the database into a container too is optional.
 
 * For: the version is pinned in `compose.yml` (`postgres:19`), so the same file gives an identical database in dev;
   major upgrades become "dump, change the tag, restore" instead of `pg_upgradecluster`; no more apt packages
@@ -48,16 +48,6 @@ Moving the database into the compose stack later is optional; decide once the bo
 * Against: it already works, and moving it is the riskiest step of the migration (the data has to move);
   the data lives in a Docker volume, so a wrong `docker compose down -v` or volume prune deletes it;
   LalaBot's `pg_dump`/`psql` would have to run through `docker exec`; one more thing that has to be up before the bots.
-
-## 📦 Build the bots' images in GitHub Actions and push them to ghcr.io (later)
-
-At first the deploy builds each bot's image on the VPS (`docker compose up -d --build --wait`). Later the CI could
-build it instead and push it to `ghcr.io/aluerie/<bot>`, and the VPS would only `docker compose pull` + `up`.
-
-* For: no build tools, uv cache or build load on the VPS; the exact tested image is what runs;
-  old tags stay in the registry, so a rollback is just "run the previous tag".
-* Against: the VPS is ARM, so CI needs an ARM runner (`ubuntu-24.04-arm`) or QEMU (slow);
-  more Actions minutes (see the limits worry below); the VPS needs a token to pull private images.
 
 ## 🦭 Consider Podman Quadlet (far future, on an OS upgrade or a new VPS)
 
