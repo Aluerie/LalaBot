@@ -56,6 +56,8 @@ def unit_state(props: dict[str, str]) -> BotState:
 
 # The label the bots' images carry with the commit they were built from (the Dockerfile's `GIT_COMMIT` build arg).
 REVISION_LABEL = "org.opencontainers.image.revision"
+# The label with the repository an image was built from (the Dockerfile's `LABEL`): tells the bots' images apart.
+SOURCE_LABEL = "org.opencontainers.image.source"
 # Docker's times have nanoseconds, which `datetime` can't parse: at most microseconds.
 NANOSECONDS = re.compile(r"(\.\d{6})\d+")
 

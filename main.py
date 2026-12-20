@@ -24,6 +24,7 @@ log = prefixed_logger("🤖")
 
 initial_extensions = (
     "ext.backup",
+    "ext.cleanup",
     "ext.cmd",
     "ext.containers",
     "ext.health",
