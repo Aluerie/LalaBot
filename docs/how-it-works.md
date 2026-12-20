@@ -520,6 +520,8 @@ The `ubuntu` user can read the whole journal without `sudo` (it's in the `adm` g
 
 **[ext/utils/forum.py](../ext/utils/forum.py)**: `get_thread()`: fetch a forum post by ID (archived posts aren't cached, so it fetches).
 
+**[ext/utils/cards.py](../ext/utils/cards.py)**: the Components V2 layout of `/db`, `/vps`, `/versions` and `/report` (and the weekly report). `card()`: a container of text blocks with separators between them and an optional subtext footer (`Checked <t:…:R>`); `health_colour()`: red when a line is marked ❌ or 🔴, orange for ⚠️, green otherwise (❔, couldn't tell, isn't a problem). `/status` and `/jobs` build their own, since their rows carry buttons.
+
 **[.env.example](../.env.example)**: what `.env` needs: `DISCORD_TOKEN`, `HEALTHCHECK_URL`, `BACKUP_HEALTHCHECK_URL`, `HEALTHCHECKS_API_KEY`, `WEBHOOK_SPAM`, `LOG_LEVEL` (read by [settings.py](../settings.py)).
 
 ### 🧾 The systemd units

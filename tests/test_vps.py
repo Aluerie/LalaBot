@@ -11,11 +11,13 @@ import discord
 import pytest
 
 from ext import cleanup
-from ext.backup import slow_query_lines, vacuum_lines
+from ext.backup import DatabaseStats, db_view, slow_query_lines, vacuum_lines
 from ext.cleanup import prune_command, reclaimed
+from ext.report import UnitSummary, report_view
 from ext.services import docker_disk_line, status_view, tunnel_line, usage_lines
 from ext.utils.apt import manual_updates_line, parse_upgradable, updates_lines
 from ext.utils.bots import BotState
+from ext.utils.cards import health_colour
 from ext.utils.healthchecks import Check
 
 # --- /vps -------------------------------------------------------------------------------------------------------------
@@ -33,7 +35,7 @@ STATS = "\n".join(
 def test_usage_lines_show_each_bot_in_order() -> None:
     lines = usage_lines(STATS, {"lalabot": str(85 * 1024**2)})
     assert lines == [
-        "🧮 Per bot:",
+        "### 🧮 Per bot",
         "- 🦢 alubot: 312.4MiB RAM, 0.42% CPU",
         "- ⚔️ dota2bot: not running",
         "- 💜 irebot: 190MiB RAM, 0.10% CPU",
@@ -43,7 +45,7 @@ def test_usage_lines_show_each_bot_in_order() -> None:
 
 def test_usage_lines_when_docker_stats_failed() -> None:
     lines = usage_lines(None, {"lalabot": "[not set]"})
-    assert lines[0] == "🧮 Per bot (`docker stats` failed):"
+    assert lines[0] == "### 🧮 Per bot (`docker stats` failed)"
     assert lines[-1] == "- 🖤 lalabot: not running"
 
 
@@ -235,3 +237,53 @@ def test_vpn_rebuild_goes_back_to_the_old_image_when_the_vpn_doesnt_come_up(monk
         rebuild(monkeypatch, docker)
     assert docker.tags[cleanup.VPN_IMAGE] == "sha256:old"
     assert docker.removed == []
+
+
+def texts_and_colour(view: discord.ui.LayoutView) -> tuple[list[str], discord.Colour | int | None]:
+    """A container view's text blocks, in order, and its colour."""
+    texts = [item.content for item in view.walk_children() if isinstance(item, discord.ui.TextDisplay)]
+    container = next(item for item in view.children if isinstance(item, discord.ui.Container))
+    return texts, container.accent_colour
+
+
+DATABASE = ["19.0 (Ubuntu 19.0-2.pgdg22.04+1)", "12 MB", "1797760800"]
+TABLES = [["alubot.emote_usage_logger", "1840 kB", "11520"]]
+
+
+def test_db_puts_the_checks_before_the_tables() -> None:
+    async def build() -> tuple[list[str], discord.Colour | int | None]:  # ruff: ignore[unused-async]
+        stats = DatabaseStats(DATABASE, ["8", "1", "100", "alubot 2, irebot 2"], TABLES, [], [])
+        return texts_and_colour(db_view(stats, "💾 Last backup: 1.2 MB", 100))
+
+    texts, colour = asyncio.run(build())
+    assert texts[0] == "## 🐘 `alubot`\n12 MB · PostgreSQL 19.0 · up since <t:1797760800:R>"
+    assert texts[1].startswith("🔌 Connections: 8 of 100, 1 active\n-# alubot 2, irebot 2\n⏱️")
+    assert texts[2] == "### 📦 Biggest tables\n- `alubot.emote_usage_logger` 1840 kB, 11,520 rows"
+    assert texts[3] == "-# Checked <t:100:R>"
+    assert colour == discord.Colour.green()
+
+
+def test_db_turns_orange_near_max_connections() -> None:
+    async def build() -> discord.Colour | int | None:  # ruff: ignore[unused-async]
+        stats = DatabaseStats(DATABASE, ["85", "1", "100", "alubot 85"], TABLES, [], [])
+        return texts_and_colour(db_view(stats, "💾 Last backup: 1.2 MB", 100))[1]
+
+    assert asyncio.run(build()) == discord.Colour.orange()
+
+
+def test_health_colour() -> None:
+    assert health_colour(["✅ fine", "❔ couldn't tell"]) == discord.Colour.green()
+    assert health_colour(["✅ fine", "-# ⚠️ 2 commit(s) behind GitHub"]) == discord.Colour.orange()
+    assert health_colour(["⚠️ needs a reboot", "❌ ngrok: no tunnel"]) == discord.Colour.red()
+
+
+def test_report_turns_orange_after_a_crash() -> None:
+    async def build(crashes: int) -> tuple[list[str], discord.Colour | int | None]:  # ruff: ignore[unused-async]
+        summaries = {"alubot": UnitSummary(crashes=crashes, starts=1)}
+        return texts_and_colour(report_view(summaries, ["🔁 VPS reboots: 0"], since=0, now=7 * 86400))
+
+    texts, colour = asyncio.run(build(0))
+    assert texts[0] == "## 📈 The last 7 days\n<t:0:d> – <t:604800:d>"
+    assert texts[1] == "🦢 **alubot** 100% up · 1 start"
+    assert colour == discord.Colour.green()
+    assert asyncio.run(build(1))[1] == discord.Colour.orange()

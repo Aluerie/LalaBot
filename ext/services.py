@@ -25,7 +25,7 @@ from discord.ext import commands
 
 from settings import env
 
-from .utils import apt, bots, const, shell
+from .utils import apt, bots, cards, const, shell
 from .utils.alerts import ALERTS_WEBHOOK_URL_FILE
 from .utils.healthchecks import Check, fetch_checks
 from .utils.logs import prefixed_logger
@@ -140,7 +140,7 @@ def usage_lines(stats: str | None, unit_memory: dict[str, str]) -> list[str]:
     not its current use, so a service shows its memory only. A container's CPU is in percent of one core.
     """
     containers = {data.get("Name"): data for data in json_lines(stats)}
-    lines = ["🧮 Per bot:" if stats is not None else "🧮 Per bot (`docker stats` failed):"]
+    lines = ["### 🧮 Per bot" if stats is not None else "### 🧮 Per bot (`docker stats` failed)"]
     for name, service in const.SERVICES.items():
         if (data := containers.get(name)) is not None:
             memory = str(data.get("MemUsage", "?")).partition(" / ")[0]
@@ -188,9 +188,11 @@ async def fetch_tunnels() -> dict[str, Any] | None:
         return None
 
 
-async def vps_health_lines() -> list[str]:  # ruff: ignore[too-many-locals]
-    """Collect the lines of /vps: load, memory, disk, each bot's use, updates, failed units, databases, ngrok, monitoring."""
-    lines = resource_lines()
+async def vps_sections() -> list[list[str]]:  # ruff: ignore[too-many-locals]
+    """Collect /vps's sections: uptime, load, memory, disk; each bot's use and Docker's disk; then the system's
+    updates, reboot, failed units, databases, ngrok and monitoring.
+    """
+    server = ["## 🖥️ VPS", *resource_lines()]
 
     units = [name for name, service in const.SERVICES.items() if service.kind == "unit"]
     try:
@@ -209,8 +211,10 @@ async def vps_health_lines() -> list[str]:  # ruff: ignore[too-many-locals]
         fetch_tunnels(),
     )
 
-    lines.extend(usage_lines(stats, {name: services.get(name, {}).get("MemoryCurrent", "") for name in units}))
-    lines.append(docker_disk_line(system_df))
+    per_bot = usage_lines(stats, {name: services.get(name, {}).get("MemoryCurrent", "") for name in units})
+    per_bot.append(docker_disk_line(system_df))
+
+    lines = ["### 🛠️ System"]
 
     if upgradable is None:
         lines.append("❔ Updates: `apt list` failed")
@@ -238,7 +242,7 @@ async def vps_health_lines() -> list[str]:  # ruff: ignore[too-many-locals]
     ran = monotonic_to_unix(props.get("ExecMainExitTimestampMonotonic", ""))
     when = f", last run <t:{ran}:R>" if ran else ""
     lines.append(f"{'✅' if result == 'success' else '❌'} Monitoring checks: {result}{when}")
-    return lines
+    return [server, per_bot, lines]
 
 
 def format_journal_entry(line: str, *, with_date: bool = False) -> str:
@@ -849,7 +853,10 @@ class Services(commands.Cog):
         lines = await asyncio.gather(
             *(version_line(name, service, states.get(name)) for name, service in const.SERVICES.items())
         )
-        await interaction.followup.send("\n".join(lines))
+        view = cards.card(
+            ["## 🏷️ Versions", lines], colour=cards.health_colour(lines), footer=f"Checked <t:{int(time.time())}:R>"
+        )
+        await interaction.followup.send(view=view)
 
     @app_commands.command()
     @app_commands.default_permissions(manage_guild=True)
@@ -886,8 +893,10 @@ class Services(commands.Cog):
             await interaction.response.send_message("🛠️ Running in dev, there's no VPS to check.")
             return
         await interaction.response.defer()
-        lines = await vps_health_lines()
-        await interaction.followup.send("\n".join(["🖥️ **VPS health**", *lines]))
+        sections = await vps_sections()
+        colour = cards.health_colour(line for section in sections for line in section)
+        view = cards.card(sections, colour=colour, footer=f"Checked <t:{int(time.time())}:R>")
+        await interaction.followup.send(view=view)
 
     @app_commands.command()
     @app_commands.default_permissions(manage_guild=True)

@@ -23,7 +23,7 @@ import discord
 from discord import app_commands
 from discord.ext import commands, tasks
 
-from .utils import apt, bots, const, shell
+from .utils import apt, bots, cards, const, shell
 from .utils.container_events import ContainerEvent, read_history
 from .utils.forum import get_thread
 from .utils.logs import prefixed_logger
@@ -202,7 +202,7 @@ async def updates_line() -> str:
     return apt.manual_updates_line(other)
 
 
-async def build_report(days: int) -> str:
+async def build_report(days: int) -> discord.ui.LayoutView:
     """Build the report of the last ``days`` days: every bot's uptime, crashes and restarts, and the VPS's reboots.
 
     It ends with the updates unattended-upgrades doesn't install (Docker, ngrok, Ubuntu's non-security ones), so the
@@ -236,16 +236,27 @@ async def build_report(days: int) -> str:
     states = await bots.bot_states()
     _, boots = await shell.run("journalctl", "--list-boots", "--no-pager")
 
-    lines = [f"📈 **Report for the last {days} days** (<t:{int(since)}:d> – <t:{int(now)}:d>)"]
+    summaries: dict[str, UnitSummary] = {}
     for name in const.SERVICES:
         up_now = name in states and states[name].state == bots.UP
         if bots.is_container(name):
-            summary = summarize_container(container_events[name], since=since, now=now, up_now=up_now)
+            summaries[name] = summarize_container(container_events[name], since=since, now=now, up_now=up_now)
         else:
-            summary = summarize_unit(events[name], since=since, now=now, up_now=up_now)
-        lines.append(format_summary(name, summary, period=now - since))
-    lines.extend((f"🔁 VPS reboots: {count_boots(boots, since=since)}", await updates_line()))
-    return "\n".join(lines)
+            summaries[name] = summarize_unit(events[name], since=since, now=now, up_now=up_now)
+    vps = [f"🔁 VPS reboots: {count_boots(boots, since=since)}", await updates_line()]
+    return report_view(summaries, vps, since=since, now=now)
+
+
+def report_view(summaries: dict[str, UnitSummary], vps: list[str], *, since: float, now: float) -> discord.ui.LayoutView:
+    """Build the report: the period, a line per bot, then the VPS's ``vps`` lines (reboots, updates).
+
+    Orange when a bot crashed: it's over by now, but worth a look.
+    """
+    days = round((now - since) / 86400)
+    header = f"## 📈 The last {days} days\n<t:{int(since)}:d> – <t:{int(now)}:d>"
+    lines = [format_summary(name, summary, period=now - since) for name, summary in summaries.items()]
+    crashed = any(summary.crashes for summary in summaries.values())
+    return cards.card([header, lines, vps], colour=discord.Colour.orange() if crashed else discord.Colour.green())
 
 
 class Report(commands.Cog):
@@ -284,7 +295,7 @@ class Report(commands.Cog):
         # An exception would stop the loop for good, so log it and try again next week instead.
         try:
             thread = await get_thread(self.bot, const.WEEKLY_REPORT_THREAD_ID)
-            await thread.send(await build_report(7))
+            await thread.send(view=await build_report(7))
         except Exception:
             log.exception("Weekly report failed")
         else:
@@ -309,11 +320,11 @@ class Report(commands.Cog):
             return
         await interaction.response.defer()
         try:
-            report = await build_report(days)
+            view = await build_report(days)
         except shell.SHELL_ERRORS as error:
             await interaction.followup.send(f"❌ Couldn't build the report: {error}"[:2000])
             return
-        await interaction.followup.send(report)
+        await interaction.followup.send(view=view)
 
 
 async def setup(bot: LalaBot) -> None:

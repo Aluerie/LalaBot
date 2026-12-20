@@ -8,6 +8,7 @@ import asyncio
 import datetime as dt
 import tempfile
 import time
+from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING, override
 
@@ -18,7 +19,7 @@ from discord.ext import commands, tasks
 
 from settings import env
 
-from .utils import const, shell
+from .utils import cards, const, shell
 from .utils.forum import get_thread
 from .utils.logs import prefixed_logger
 from .utils.postgres import psql
@@ -244,25 +245,42 @@ class Backup(commands.Cog):
         except shell.SHELL_ERRORS as error:
             await interaction.followup.send(f"❌ Couldn't query the database: {error}"[:2000])
             return
+        stats = DatabaseStats(database[0], connections[0], tables, slow, vacuum)
+        await interaction.followup.send(view=db_view(stats, await self.last_backup_line(), int(time.time())))
 
-        version, size, started = database[0]
-        total, active, maximum, per_client = connections[0]
-        # Warn at 80%: each bot's pool holds its connections open, so the count only grows with new bots or pools.
-        connections_mark = "⚠️" if int(total) * 100 >= int(maximum) * 80 else "🔌"
-        lines = [
-            # `server_version` is like "19.0 (Ubuntu 19.0-2.pgdg22.04+1)"
-            f"🐘 **`{const.DATABASE_NAME}`** · {size} · PostgreSQL {version.split()[0]} · up since <t:{started}:R>",
-            # The health checks first, one line each; the per-client breakdown as subtext under its total.
-            f"{connections_mark} Connections: {total} of {maximum}, {active} active",
-            f"-# {per_client}",
-            *slow_query_lines(slow),
-            *vacuum_lines(vacuum),
-            await self.last_backup_line(),
-            # Then the reference list, so it doesn't split the checks.
-            "📦 Biggest tables:",
-            *(f"- `{name}` {table_size}, {int(rows):,} rows" for name, table_size, rows in tables),
-        ]
-        await interaction.followup.send("\n".join(lines))
+
+@dataclass
+class DatabaseStats:
+    """The rows of /db's queries."""
+
+    database: list[str]  # the one `DATABASE_QUERY` row
+    connections: list[str]  # the one `CONNECTIONS_QUERY` row
+    tables: list[list[str]]
+    slow: list[list[str]]
+    vacuum: list[list[str]]
+
+
+def db_view(stats: DatabaseStats, backup_line: str, now: int) -> discord.ui.LayoutView:
+    """Build /db: the header, the health checks (they set the colour), then the biggest tables."""
+    version, size, started = stats.database
+    total, active, maximum, per_client = stats.connections
+    tables, slow, vacuum = stats.tables, stats.slow, stats.vacuum
+    # Warn at 80%: each bot's pool holds its connections open, so the count only grows with new bots or pools.
+    connections_mark = "⚠️" if int(total) * 100 >= int(maximum) * 80 else "🔌"
+    # `server_version` is like "19.0 (Ubuntu 19.0-2.pgdg22.04+1)"
+    header = f"## 🐘 `{const.DATABASE_NAME}`\n{size} · PostgreSQL {version.split()[0]} · up since <t:{started}:R>"
+    checks = [
+        f"{connections_mark} Connections: {total} of {maximum}, {active} active",
+        f"-# {per_client}",
+        *slow_query_lines(slow),
+        *vacuum_lines(vacuum),
+        backup_line,
+    ]
+    biggest = [
+        "### 📦 Biggest tables",
+        *(f"- `{name}` {table_size}, {int(rows):,} rows" for name, table_size, rows in tables),
+    ]
+    return cards.card([header, checks, biggest], colour=cards.health_colour(checks), footer=f"Checked <t:{now}:R>")
 
 
 async def setup(bot: LalaBot) -> None:
