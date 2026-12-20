@@ -5,15 +5,16 @@ from __future__ import annotations
 import asyncio
 import logging
 import os
+import signal
 import socket
 import sys
 import time
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 from . import shell
 
 if TYPE_CHECKING:
-    from collections.abc import Iterable
+    from collections.abc import Coroutine, Iterable
 
 log = logging.getLogger(__name__)
 
@@ -72,6 +73,35 @@ def sd_notify(state: str) -> None:
             sock.sendall(state.encode())
     except OSError:
         log.exception("Failed to notify systemd with %s", state)
+
+
+async def run_until_sigterm(main: Coroutine[Any, Any, None]) -> None:
+    """Run ``main`` until it finishes or the process gets SIGTERM, which cancels it so it can clean up.
+
+    Without this, Python dies on SIGTERM (`systemctl stop/restart`, so every deploy) on the spot: no ``finally`` or
+    ``async with`` exit runs, so the Discord connection isn't closed and a backup upload or reply is cut off midway.
+    The same idea as ``shared.runtime.run_until_sigterm`` in the other bots (LalaBot doesn't depend on shared).
+    A SIGTERM still ends with exit code 0, so systemd counts it as a clean stop. On Windows (dev) Ctrl+C works as before.
+    """
+    task = asyncio.ensure_future(main)
+    stopping = False
+
+    def stop() -> None:
+        nonlocal stopping
+        if not stopping:
+            log.info("Got SIGTERM, shutting down.")
+        stopping = True
+        task.cancel()
+
+    if sys.platform != "win32":
+        asyncio.get_running_loop().add_signal_handler(signal.SIGTERM, stop)
+    try:
+        await task
+    except asyncio.CancelledError:
+        if not stopping:
+            raise
+    if stopping:
+        log.info("Shut down cleanly.")
 
 
 async def watchdog_loop() -> None:

@@ -145,7 +145,7 @@ AluBot, Dota2Bot and IreBot have a second guard that doesn't need systemd: the s
 
 ### 🛑 Clean stops (SIGTERM)
 
-`systemctl stop` and `systemctl restart` (so every deploy and `/restart`) send the bot `SIGTERM`. AluBot, Dota2Bot and IreBot catch it with `shared.runtime.run_until_sigterm`: it cancels the bot's main task, so the `async with` blocks close the Discord/Twitch/Steam connection, the web server and the database pool, and then the process exits with code 0. The journal shows `Got SIGTERM, shutting down.` and `Shut down cleanly.`, and systemd records `result=success`, so no 💥 alert. LalaBot doesn't catch it: Python's default is to die on `SIGTERM`, which systemd also counts as a clean stop.
+`systemctl stop` and `systemctl restart` (so every deploy and `/restart`) send the bot `SIGTERM`. AluBot, Dota2Bot and IreBot catch it with `shared.runtime.run_until_sigterm`, LalaBot with its own copy in [ext/utils/systemd.py](../ext/utils/systemd.py): it cancels the bot's main task, so the `async with` blocks close the Discord/Twitch/Steam connection, the web server and the database pool, and then the process exits with code 0. The journal shows `Got SIGTERM, shutting down.` and `Shut down cleanly.`, and systemd records `result=success`, so no 💥 alert.
 
 This matters more in Docker: there the bot is the container's first process (PID 1), and PID 1 ignores `SIGTERM` unless it handles it, so `docker stop` would wait 10 s and then kill it.
 

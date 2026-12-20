@@ -13,7 +13,7 @@ from discord.ext import commands
 
 from ext.utils.alerts import ErrorAlertHandler
 from ext.utils.shell import run
-from ext.utils.systemd import is_systemd_service, sd_notify, watchdog_loop
+from ext.utils.systemd import is_systemd_service, run_until_sigterm, sd_notify, watchdog_loop
 from settings import env
 
 log = logging.getLogger(__name__)
@@ -125,4 +125,4 @@ async def run_bot() -> None:
 
 
 if __name__ == "__main__":
-    asyncio.run(run_bot())
+    asyncio.run(run_until_sigterm(run_bot()))
