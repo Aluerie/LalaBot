@@ -109,7 +109,7 @@ def test_senders_say_lalabot_and_have_their_avatar() -> None:
 
 
 def test_scripts_post_as_a_sender() -> None:
-    for script in ("notify_failure", "check_recoveries", "check_resources", "check_updates"):
+    for script in ("notify_failure", "check_recoveries", "check_resources", "check_updates", "check_tunnel"):
         text = (ROOT / "scripts" / f"{script}.sh").read_text(encoding="utf-8")
         found = re.search(r"^SENDER='(.+)'$", text, re.MULTILINE)
         assert found, script

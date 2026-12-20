@@ -1,7 +1,7 @@
 #!/bin/sh
 # Copyright (C) 2020-present, Irene Adler 💜 (@Aluerie).
 # Licensed under MPL-2.0, see the LICENSE file for details.
-# Show, for every bot on the VPS, whether its outage alerts are set up:
+# Show, for every bot on the VPS (and the ngrok tunnel), whether its outage alerts are set up:
 # a systemd service's unit is linked from the repo, uses notify + watchdog and runs the crash alert script;
 # a Docker container comes from the repo's compose.yml with a healthcheck, a restart policy and journald logs
 # (LalaBot's `ext.containers` posts its crash alerts); and every bot has a healthcheck URL.
@@ -51,6 +51,10 @@ check '[ "$(systemctl is-active vps-resources.timer)" = active ]' "timer is runn
 check '[ "$(systemctl show -p Result --value vps-resources.service)" = success ]' "last check succeeded"
 check '[ -s /home/ubuntu/LalaBot/state/monitoring-healthcheck-url ]' \
     "its healthchecks.io URL is in /home/ubuntu/LalaBot/state/monitoring-healthcheck-url"
+
+printf '\n\033[35mngrok\033[0m (the tunnel to IreBot; check_tunnel.sh alerts when it is down)\n'
+check '[ "$(systemctl is-active ngrok)" = active ]' "ngrok.service is running"
+check 'curl -s -m 5 http://127.0.0.1:4040/api/tunnels | grep -q "\"public_url\":\"https://"' "its tunnel is up (the agent's local API lists it)"
 
 printf '\n\033[35mdatabase backups\033[0m (by LalaBot)\n'
 check 'grep -q "^BACKUP_HEALTHCHECK_URL=." /home/ubuntu/LalaBot/.env 2>/dev/null' \

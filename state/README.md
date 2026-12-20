@@ -28,3 +28,4 @@ All of it can be deleted. The worst that happens is a repeated alert, or a missi
 | `notify-recovery/lalabot.service` | the last LalaBot crash already announced as "back up" | `scripts/check_recoveries.sh` |
 | `vps-resources/` | which disk and memory alerts are active, and when they were last sent | `scripts/check_resources.sh` |
 | `vps-updates/` | since when security updates are pending, and which update alerts are active | `scripts/check_updates.sh` |
+| `ngrok/` | since when the ngrok tunnel is down, and when its alert was last sent | `scripts/check_tunnel.sh` |
