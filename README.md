@@ -89,6 +89,10 @@ LalaBot doesn't watch the other bots anymore; monitoring lives outside of any bo
   So healthchecks.io alerts both on a failed backup and on a day without one.
 * **LalaBot's Discord status** — every minute LalaBot checks the bots (itself included) and shows the result
   in its status: 🟢 online "All 4 bots up", 🟡 idle while one is (re)starting, 🔴 Do Not Disturb when one is down.
+* **Alert senders** — every kind of alert above posts through the webhook under its own name and avatar
+  (🚑 LalaBot · Crashes, 💾 LalaBot · Disk & RAM, 📦 LalaBot · Updates, 🗓️ LalaBot · Jobs, 🐛 LalaBot · Errors),
+  listed in [ext/utils/alerts.py](ext/utils/alerts.py). The avatars are emojis on LalaBot's crimson,
+  in [assets/avatars/](assets/avatars) (`make avatars` redraws them).
 * **Check it all** — `make monitoring` shows whether every bot and the timer above are set up on the VPS.
 
 ## 🧪 Tests

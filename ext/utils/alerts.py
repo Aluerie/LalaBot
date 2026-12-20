@@ -7,6 +7,7 @@ from __future__ import annotations
 import asyncio
 import time
 import traceback
+from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
 import discord
@@ -25,9 +26,37 @@ ALERTS_WEBHOOK_URL_FILE = STATE_DIR / "alert-webhook-url"
 
 MESSAGE_LIMIT = 2000
 
+# The repo is public, so Discord can load the avatars straight from GitHub. Discord caches an avatar by its URL:
+# a redrawn image (`make avatars`) needs a new file name to show up.
+AVATARS_URL = "https://raw.githubusercontent.com/Aluerie/LalaBot/main/assets/avatars/"
 
-async def send_alert(bot: commands.Bot, content: str, view: discord.ui.View | None = None, *, ping: bool = False) -> None:
-    """Post to the alerts channel through the alerts' webhook (LalaBot's own, so buttons work).
+
+@dataclass(frozen=True)
+class Sender:
+    """Who an alert shows as in the channel: a name that says it's LalaBot's, and an avatar for the kind of alert."""
+
+    name: str
+    avatar: str  # the image's file name in assets/avatars/
+
+    @property
+    def avatar_url(self) -> str:
+        return AVATARS_URL + self.avatar
+
+
+# The shell scripts in scripts/ post as these too: CRASHES (notify_failure.sh, check_recoveries.sh),
+# RESOURCES (check_resources.sh) and UPDATES (check_updates.sh). Each image is an emoji on LalaBot's crimson.
+CRASHES = Sender("LalaBot · Crashes", "ambulance.png")  # 🚑
+RESOURCES = Sender("LalaBot · Disk & RAM", "floppy-disk.png")  # 💾
+UPDATES = Sender("LalaBot · Updates", "package.png")  # 📦
+JOBS = Sender("LalaBot · Jobs", "spiral-calendar-pad.png")  # 🗓️
+ERRORS = Sender("LalaBot · Errors", "bug.png")  # 🐛
+SENDERS = (CRASHES, RESOURCES, UPDATES, JOBS, ERRORS)
+
+
+async def send_alert(
+    bot: commands.Bot, sender: Sender, content: str, view: discord.ui.View | None = None, *, ping: bool = False
+) -> None:
+    """Post to the alerts channel through the alerts' webhook (LalaBot's own, so buttons work), as ``sender``.
 
     ``ping`` lets the error ping role mention in ``content`` notify; otherwise mentions stay silent.
     A webhook of no application (made by hand) can't have buttons, so the alert is then sent without them.
@@ -36,14 +65,17 @@ async def send_alert(bot: commands.Bot, content: str, view: discord.ui.View | No
     webhook = discord.Webhook.from_url(url, client=bot)
     error_ping = discord.AllowedMentions(roles=[discord.Object(ERROR_PING_ROLE_ID)])
     mentions = error_ping if ping else discord.AllowedMentions.none()
+    name, avatar_url = sender.name, sender.avatar_url
     if view is not None:
         try:
-            await webhook.send(content, view=view, allowed_mentions=mentions, wait=True)
+            await webhook.send(
+                content, username=name, avatar_url=avatar_url, view=view, allowed_mentions=mentions, wait=True
+            )
         except ValueError, discord.HTTPException:
             log.opt(exception=True).warning("Could not send the alert with buttons, sending it without")
         else:
             return
-    await webhook.send(content, allowed_mentions=mentions, wait=True)
+    await webhook.send(content, username=name, avatar_url=avatar_url, allowed_mentions=mentions, wait=True)
 
 
 def format_error(record: Record) -> str:
@@ -106,7 +138,7 @@ class ErrorAlertSink:
 
     async def _send(self, content: str) -> None:
         try:
-            await send_alert(self.bot, content, ping=True)
+            await send_alert(self.bot, ERRORS, content, ping=True)
         except Exception:
             # logged under this module's name, which the sink skips; the journal still has it
             log.exception("Could not send an error alert")

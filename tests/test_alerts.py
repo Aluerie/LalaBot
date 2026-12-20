@@ -1,11 +1,14 @@
 from __future__ import annotations
 
 import asyncio
+import json
+import re
+from pathlib import Path
 from typing import TYPE_CHECKING, cast
 
 from loguru import logger
 
-from ext.utils.alerts import MESSAGE_LIMIT, ErrorAlertSink, format_error
+from ext.utils.alerts import AVATARS_URL, MESSAGE_LIMIT, SENDERS, ErrorAlertSink, format_error
 
 if TYPE_CHECKING:
     from discord.ext import commands
@@ -86,3 +89,23 @@ def test_sends_again_after_the_cooldown() -> None:
 
 def test_skips_its_own_records() -> None:
     assert not handler().should_send(record(name="ext.utils.alerts"))
+
+
+ROOT = Path(__file__).parent.parent
+
+
+def test_senders_say_lalabot_and_have_their_avatar() -> None:
+    for sender in SENDERS:
+        assert sender.name.startswith("LalaBot · ")
+        assert (ROOT / "assets" / "avatars" / sender.avatar).is_file()
+    assert len({sender.avatar for sender in SENDERS}) == len(SENDERS)
+
+
+def test_scripts_post_as_a_sender() -> None:
+    for script in ("notify_failure", "check_recoveries", "check_resources", "check_updates"):
+        text = (ROOT / "scripts" / f"{script}.sh").read_text(encoding="utf-8")
+        found = re.search(r"^SENDER='(.+)'$", text, re.MULTILINE)
+        assert found, script
+        fields = json.loads("{" + found[1] + "}")
+        avatar = fields["avatar_url"].removeprefix(AVATARS_URL)
+        assert (fields["username"], avatar) in {(sender.name, sender.avatar) for sender in SENDERS}, script

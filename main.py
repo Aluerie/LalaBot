@@ -138,7 +138,11 @@ class LalaBot(commands.Bot):
             return
         try:
             content = f"✅ **LalaBot** is up on {await describe_last_commit()}"
-            await discord.Webhook.from_url(env.WEBHOOK_SPAM, client=self).send(content)
+            # #spam gets the other bots' start messages too: post as LalaBot itself, with its real avatar
+            avatar_url = self.user.display_avatar.url if self.user else discord.utils.MISSING
+            await discord.Webhook.from_url(env.WEBHOOK_SPAM, client=self).send(
+                content, username="LalaBot", avatar_url=avatar_url
+            )
         except Exception:  # ruff: ignore[blind-except] - logged with its traceback, as a warning: no #errors ping
             log.opt(exception=True).warning("Failed to announce that LalaBot is ready")
 

@@ -21,7 +21,7 @@ from discord import app_commands
 from discord.ext import commands, tasks
 
 from .utils import const
-from .utils.alerts import send_alert
+from .utils.alerts import JOBS, send_alert
 from .utils.logs import prefixed_logger
 from .utils.postgres import psql
 from .utils.shell import SHELL_ERRORS
@@ -573,7 +573,7 @@ class Jobs(commands.Cog):
         for problem, action in actionable[:MAX_ALERT_BUTTONS]:
             view.add_item(JobButton(action, problem.job.schema, problem.job.id, label=f"#{problem.job.id}"))
         content = fit("🗓️ **Scheduled job problems** (more in /jobs)\n" + "\n".join(lines), 2000)
-        await send_alert(self.bot, content, view)
+        await send_alert(self.bot, JOBS, content, view)
         log.info("Posted {} scheduled job problem(s): {}", len(lines), "; ".join(lines)[:500])
 
     @app_commands.command()

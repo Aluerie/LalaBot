@@ -7,6 +7,7 @@ logs, back up the database, and alert on crashes. Every command and every alert 
 - `main.py` and `settings.py` are the bot, `ext/` its extensions, `ext/utils/const.py` the list of bots
   (each one a systemd service or a Docker container) and the forum thread IDs.
 - `scripts/` are the shell checks that `vps-resources.timer` and systemd's `ExecStopPost=` run on the VPS.
+- `assets/avatars/` are the alert senders' avatars (`make avatars`), loaded by Discord from GitHub.
 - `state/` holds what LalaBot keeps on the VPS: two secrets and what the alerts remember (see its README).
 - `dev-db/` is the PostgreSQL 19 container the other bots use in dev (`make db`, port 5433).
 

@@ -10,6 +10,8 @@
 WEBHOOK_URL_FILE=/home/ubuntu/LalaBot/state/alert-webhook-url
 STATE_DIR=/home/ubuntu/LalaBot/state/notify-failure
 THROTTLE_SECONDS=1800
+# Who the alert shows as in Discord: one of the senders in ext/utils/alerts.py, as JSON fields
+SENDER='"username": "LalaBot · Crashes", "avatar_url": "https://raw.githubusercontent.com/Aluerie/LalaBot/main/assets/avatars/ambulance.png"'
 
 [ "$SERVICE_RESULT" = "success" ] && exit 0
 [ -r "$WEBHOOK_URL_FILE" ] || exit 0
@@ -41,7 +43,7 @@ LOGS=$(journalctl --unit="$1" --lines=60 --output=cat --no-pager 2>/dev/null)
 # It prints two payloads, one per line: with 🔄 Restart, 📓 Tail and 📁 Journal buttons, and without them.
 # The buttons only work through a webhook LalaBot created (/alertwebhook), which also handles the clicks;
 # any other webhook rejects them, and then the alert goes out without buttons.
-PAYLOADS=$(python3 -I - "$MESSAGE" "$LOGS" "${1%.service}" <<'EOF'
+PAYLOADS=$(python3 -I - "$MESSAGE" "$LOGS" "${1%.service}" "$SENDER" <<'EOF'
 import json
 import sys
 
@@ -54,11 +56,11 @@ def discord_length(text: str) -> int:
     return len(text.encode("utf-16-le")) // 2  # Discord counts UTF-16 code units, so an emoji counts twice
 
 
-message, service = sys.argv[1], sys.argv[3]
+message, service, sender = sys.argv[1], sys.argv[3], json.loads("{" + sys.argv[4] + "}")
 logs = sys.argv[2].strip().replace("```", "`\u200b``")  # a zero-width space keeps them from closing the block
 while logs and discord_length(build(logs)) > 2000:
     logs = logs.partition("\n")[2]  # drop the oldest line
-plain = {"content": build(logs)}
+plain = {**sender, "content": build(logs)}
 buttons = [
     {"type": 2, "style": 2, "label": label, "emoji": {"name": emoji}, "custom_id": f"alert:{action}:{service}"}
     for action, label, emoji in (("restart", "Restart", "🔄"), ("tail", "Tail", "📓"), ("journal", "Journal", "📁"))
@@ -69,7 +71,7 @@ EOF
 )
 WITH_BUTTONS=$(printf '%s\n' "$PAYLOADS" | sed -n 1p)
 PLAIN=$(printf '%s\n' "$PAYLOADS" | sed -n 2p)
-[ -n "$PLAIN" ] || PLAIN="{\"content\": \"$MESSAGE\"}"
+[ -n "$PLAIN" ] || PLAIN="{$SENDER, \"content\": \"$MESSAGE\"}"
 
 URL=$(cat "$WEBHOOK_URL_FILE")
 post() {

@@ -230,6 +230,18 @@ A **webhook** is a URL that posts a message into one channel when you send it JS
 
 The webhook was created **by LalaBot** with `/alertwebhook`. That matters for buttons: Discord only lets a webhook carry clickable buttons if an application owns it, and it then sends the clicks to that application. So the 💥 alerts can have 🔄 Restart / 📓 Tail / 📁 Journal buttons that LalaBot handles, even the ones a shell script posted.
 
+Each message can also choose its own sender name and avatar, so every kind of alert posts as its own sender. Each avatar is an emoji on LalaBot's crimson, and each name starts with "LalaBot", so they stand apart from the other bots' error webhooks:
+
+| Avatar | Sender | Posts | From |
+|---|---|---|---|
+| 🚑 | LalaBot · Crashes | 💥 crashed, ✅ back up | `ext/containers.py`, `notify_failure.sh`, `check_recoveries.sh` |
+| 💾 | LalaBot · Disk & RAM | ⚠️ low, ✅ enough again | `check_resources.sh` |
+| 📦 | LalaBot · Updates | ⚠️ updates or a reboot waiting, ✅ done | `check_updates.sh` |
+| 🗓️ | LalaBot · Jobs | scheduled job problems | `ext/jobs.py` |
+| 🐛 | LalaBot · Errors | LalaBot's own errors | `ErrorAlertSink` in `ext/utils/alerts.py` |
+
+The senders are listed in [ext/utils/alerts.py](../ext/utils/alerts.py), and each script has its own as `SENDER=` at the top (a test checks they match). Discord loads the avatars from [assets/avatars/](../assets/avatars) on GitHub, so they show up only once they're pushed. `make avatars` redraws them; Discord caches an avatar by its URL, so a changed one needs a new file name.
+
 ---
 
 ## 🔔 Every notification, one by one
@@ -323,7 +335,7 @@ LalaBot's own crash comes from the script instead, in systemd's words:
 ### 💬 Elsewhere in Discord
 
 - **LalaBot's status light**: 🟢 online "All 4 bots up", 🟡 idle "… (re)starting", 🔴 Do Not Disturb "… down". Updated every minute.
-- **#spam**: "✅ … is up on `<commit>`" from each bot (and LalaBot) every time it gets ready. After a deploy it confirms the new commit runs; seeing it repeatedly *without* a deploy means a bot keeps restarting.
+- **#spam**: "✅ … is up on `<commit>`" from each bot (and LalaBot, posting with its own name and avatar) every time it gets ready. After a deploy it confirms the new commit runs; seeing it repeatedly *without* a deploy means a bot keeps restarting.
 - **Backups forum post**: a `.sql` file every day at 18:05 UTC. On failure: "❌ Daily database backup failed, see `/journal lalabot`." with a ping.
 - **Weekly report forum post**: every Monday 09:00 UTC, each bot's uptime %, downtime, crashes, auto-restarts and starts over 7 days, plus VPS reboots.
 - **After `/reboot`**: "✅ The VPS is back up, the reboot took N s." in the channel where I ran it.
@@ -541,7 +553,9 @@ All are plain POSIX `sh` (run with `/bin/sh`, which is `dash` on Ubuntu), run as
 
 ### 🛠️ Everything else
 
-**[Makefile](../Makefile)**: run on the dev machine. `make monitoring` (the checklist above, over SSH), `make scp` (upload `.env` to the VPS), `make db` / `make db-down` (the dev database).
+**[Makefile](../Makefile)**: run on the dev machine. `make monitoring` (the checklist above, over SSH), `make scp` (upload `.env` to the VPS), `make db` / `make db-down` (the dev database), `make avatars` (redraw the alerts' avatars, see "Discord webhooks").
+
+**[assets/avatars/](../assets/avatars)**: the alert senders' avatars, one emoji each on LalaBot's crimson.
 
 **[.github/workflows/deploy.yml](../.github/workflows/deploy.yml)**: LalaBot's deploy (see the walkthrough).
 

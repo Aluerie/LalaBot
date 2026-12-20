@@ -12,13 +12,15 @@ STATE_DIR=/home/ubuntu/LalaBot/state/vps-resources
 REMIND_SECONDS=21600
 DISK_MAX_USED_PERCENT=90
 MEMORY_MIN_AVAILABLE_PERCENT=10
+# Who the alert shows as in Discord: one of the senders in ext/utils/alerts.py, as JSON fields
+SENDER='"username": "LalaBot · Disk & RAM", "avatar_url": "https://raw.githubusercontent.com/Aluerie/LalaBot/main/assets/avatars/floppy-disk.png"'
 
 [ -r "$WEBHOOK_URL_FILE" ] || exit 0
 mkdir -p "$STATE_DIR"
 NOW=$(date +%s)
 
 post() {
-    curl -fsS -m 10 -H "Content-Type: application/json" -d "{\"content\": \"$1\"}" "$(cat "$WEBHOOK_URL_FILE")"
+    curl -fsS -m 10 -H "Content-Type: application/json" -d "{$SENDER, \"content\": \"$1\"}" "$(cat "$WEBHOOK_URL_FILE")"
 }
 
 # report NAME IS_LOW DETAILS: alert, remind or announce recovery, remembering the last alert's time in a state file

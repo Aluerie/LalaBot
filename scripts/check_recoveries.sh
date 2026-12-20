@@ -12,6 +12,8 @@ STATE_DIR=/home/ubuntu/LalaBot/state/notify-failure
 ANNOUNCED_DIR=/home/ubuntu/LalaBot/state/notify-recovery
 # Only announce a recovery after this much uptime, so a crash loop doesn't post "back up" on every restart.
 STABLE_SECONDS=300
+# Who the alert shows as in Discord: one of the senders in ext/utils/alerts.py, as JSON fields
+SENDER='"username": "LalaBot · Crashes", "avatar_url": "https://raw.githubusercontent.com/Aluerie/LalaBot/main/assets/avatars/ambulance.png"'
 
 [ -r "$WEBHOOK_URL_FILE" ] || exit 0
 [ -d "$STATE_DIR" ] || exit 0
@@ -47,7 +49,7 @@ for state in "$STATE_DIR"/*.service; do
     if [ "${suppressed:-0}" -gt 0 ]; then
         message="$message, after $suppressed more failure(s) since the last alert"
     fi
-    curl -fsS -m 10 -H "Content-Type: application/json" -d "{\"content\": \"$message\"}" \
+    curl -fsS -m 10 -H "Content-Type: application/json" -d "{$SENDER, \"content\": \"$message\"}" \
         "$(cat "$WEBHOOK_URL_FILE")" || continue
 
     # Those failures are reported now, so the next crash alert shouldn't count them again; the throttle stays as is.

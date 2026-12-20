@@ -17,7 +17,7 @@ from discord.ext import commands, tasks
 
 from .services import AlertButton
 from .utils import bots, const, shell
-from .utils.alerts import send_alert
+from .utils.alerts import CRASHES, send_alert
 from .utils.container_events import (
     ContainerEvent,
     Tracker,
@@ -150,7 +150,7 @@ class Containers(commands.Cog):
         view = discord.ui.View(timeout=None)
         for action, label, emoji in (("restart", "Restart", "🔄"), ("tail", "Tail", "📓"), ("journal", "Journal", "📁")):
             view.add_item(AlertButton(action, name, label=label, emoji=emoji))
-        await send_alert(self.bot, content, view, ping=True)
+        await send_alert(self.bot, CRASHES, content, view, ping=True)
         log.info("Posted a crash alert for {}: {}", name, reason)
         self.last_sent[name] = time.time()
         self.suppressed[name] = 0
@@ -173,7 +173,7 @@ class Containers(commands.Cog):
             if suppressed := self.suppressed.get(name, 0):
                 message += f", after {suppressed} more failure(s) since the last alert"
             try:
-                await send_alert(self.bot, message)
+                await send_alert(self.bot, CRASHES, message)
             except discord.HTTPException, OSError:
                 log.opt(exception=True).warning("Couldn't post that {} is back up", name)
                 continue

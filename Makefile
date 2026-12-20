@@ -44,6 +44,19 @@ db-down:  # 🛑 Stop the dev PostgreSQL (the data stays)
 	docker compose -f dev-db/compose.yml down
 
 
+##@ Assets
+
+# The alerts' avatars (ext/utils/alerts.py): each emoji on LalaBot's crimson, drawn by the emoji renderer in Dotfiles
+# (k emoji), which needs Edge. Discord caches avatars by URL, so give a redrawn one a new file name.
+AVATAR_EMOJIS = 🚑💾📦🗓️🐛
+AVATAR_COLOR = \#7a0f1c
+
+.PHONY: avatars
+.SILENT: avatars
+avatars:  # 🎨 Redraw the alerts' avatars in assets/avatars
+	uv run -q D:/CODE/Dotfiles/Tools/Emoji/render_emoji.py $(AVATAR_EMOJIS) --size 512 --background '$(AVATAR_COLOR)' --out assets/avatars
+
+
 ##@ VPS
 
 .PHONY: scp
