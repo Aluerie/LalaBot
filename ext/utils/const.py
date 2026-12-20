@@ -31,7 +31,7 @@ class Service(NamedTuple):
 SERVICES: dict[str, Service] = {
     "alubot": Service("🦢", "AluBot"),
     "dota2bot": Service("⚔️", "Dota2Bot", "container"),
-    "irebot": Service("💜", "IrenesBot"),
+    "irebot": Service("💜", "IrenesBot", "container"),
     "lalabot": Service("🖤", "LalaBot"),
 }
 

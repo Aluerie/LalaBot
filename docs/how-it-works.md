@@ -8,7 +8,7 @@ The bots:
 | --- | --- | --- | --- | --- |
 | **AluBot** | 🦢 | Discord bot (discord.py) | `~/AluBot` | `alubot.service` |
 | **Dota2Bot** | ⚔️ | Steam / Dota 2 bot (steam.py) | `~/Dota2Bot` | Docker container `dota2bot` (since 2026-12-19, see below) |
-| **IreBot** (IrenesBot) | 💜 | Twitch bot (twitchio) | `~/IrenesBot` | `irebot.service` |
+| **IreBot** (IrenesBot) | 💜 | Twitch bot (twitchio) | `~/IrenesBot` | Docker container `irebot` (since 2026-12-20) |
 | **LalaBot** | 🖤 | This repo: the Discord bot that looks after the other three | `~/LalaBot` | `lalabot.service` |
 
 The VPS is an Oracle Cloud machine (Ubuntu 22.04, ARM, 4 cores, 24 GB). The three main bots share one PostgreSQL database, `alubot`.
@@ -286,20 +286,20 @@ The webhook in use was created **by LalaBot** with `/alertwebhook`. That matters
 
 ### 💥 A bot crashes
 
-Say IreBot raises an unhandled exception at 12:00:00.
+Say AluBot raises an unhandled exception at 12:00:00.
 
-1. **12:00:00** The Python process exits with code 1. The journal gets the traceback, then systemd's "irebot.service: Main process exited, code=exited, status=1/FAILURE" and "Failed with result 'exit-code'".
-2. **12:00:00** systemd runs `ExecStopPost`: `notify_failure.sh irebot.service` with `SERVICE_RESULT=exit-code`.
-3. The script checks its throttle file `~/.cache/notify-failure/irebot.service`: no alert in the last 30 min, so it continues.
+1. **12:00:00** The Python process exits with code 1. The journal gets the traceback, then systemd's "alubot.service: Main process exited, code=exited, status=1/FAILURE" and "Failed with result 'exit-code'".
+2. **12:00:00** systemd runs `ExecStopPost`: `notify_failure.sh alubot.service` with `SERVICE_RESULT=exit-code`.
+3. The script checks its throttle file `~/.cache/notify-failure/alubot.service`: no alert in the last 30 min, so it continues.
 4. It waits 2 s (journald may still be writing the last lines), then takes the last 60 journal lines.
 5. Python (the system `python3`) builds the message JSON: the text, the newest log lines that fit into Discord's 2000 characters, and the three buttons.
 6. `curl` posts it to the webhook. It tries with buttons first (`?with_components=true`), and if the webhook refuses buttons, without them.
 7. It records "alert sent at 12:00:02, 0 suppressed" in the throttle file. Only after a successful post: if Discord couldn't be reached, nothing is recorded, so the next crash tries again instead of being throttled.
-8. **12:00:10** (`RestartSec=10`) systemd starts IreBot again. LalaBot's status turns 🟡, then 🟢 once IreBot sends `READY=1`.
+8. **12:00:10** (`RestartSec=10`) systemd starts AluBot again. LalaBot's status turns 🟡, then 🟢 once AluBot sends `READY=1`.
 9. **12:05–12:10** `check_recoveries.sh` sees: the throttle file changed after the last recovery message, the service is active, and it's been active since after the crash for ≥ 5 minutes. It posts "✅ back up".
-10. healthchecks.io probably never notices: IreBot was only down for a few seconds, well within the 9-minute grace.
+10. healthchecks.io probably never notices: AluBot was only down for a few seconds, well within the 9-minute grace.
 
-If I tap **🔄 Restart** on the alert: LalaBot replies "`sudo systemctl restart irebot`… started 5 seconds ago" right away, behind a spinning loading emoji and with a Discord timestamp that keeps counting up, and edits it to "✅ … exited with code 0 after 12 s" once the bot is ready again (it waits up to 10 minutes). **📓 Tail** shows the last journal lines, **📁 Journal** sends the last 5000 lines as a file.
+If I tap **🔄 Restart** on the alert: LalaBot replies "`sudo systemctl restart alubot`… started 5 seconds ago" right away, behind a spinning loading emoji and with a Discord timestamp that keeps counting up, and edits it to "✅ … exited with code 0 after 12 s" once the bot is ready again (it waits up to 10 minutes). **📓 Tail** shows the last journal lines, **📁 Journal** sends the last 5000 lines as a file.
 
 ### 🔁 A crash loop
 
@@ -313,7 +313,7 @@ The bot crashes every few seconds (e.g. a missing database table on startup).
 
 ### 🧊 A bot freezes
 
-1. Something blocks IreBot's event loop. The bot looks alive (process running) but does nothing.
+1. Something blocks AluBot's event loop. The bot looks alive (process running) but does nothing.
 2. Its `watchdog_loop` task can't run, so no `WATCHDOG=1`.
 3. Its healthcheck task can't run either, so no healthchecks.io pings.
 4. **120 s** after the last watchdog ping, systemd kills it: `result=watchdog`.
@@ -325,7 +325,7 @@ E.g. Discord's gateway drops and the library keeps failing to reconnect, or the 
 
 1. The process is fine, so systemd sees nothing wrong and there's no 💥.
 2. The bot's healthcheck loop (every 5 min) checks its connections and **skips the ping** when one is down, logging "Healthcheck: skipping the ping, …".
-3. After 9+ min without pings, healthchecks.io: "IreBot is DOWN".
+3. After 9+ min without pings, healthchecks.io: "AluBot is DOWN".
 4. When it reconnects, the next ping turns it "UP".
 
 ### 🌑 The whole VPS goes down
@@ -367,7 +367,7 @@ The stop during a deploy is clean (`SERVICE_RESULT=success`), so it doesn't aler
 
 | Path | What |
 | --- | --- |
-| `~/AluBot`, `~/Dota2Bot`, `~/IrenesBot`, `~/LalaBot` | the git checkouts the bots run from, each with its own `.venv` |
+| `~/AluBot`, `~/Dota2Bot`, `~/IrenesBot`, `~/LalaBot` | the git checkouts the bots run from; AluBot and LalaBot run from their own `.venv`, Dota2Bot and IreBot from images built from them |
 | `/etc/systemd/system/<bot>.service` | symlinks to the unit files in those repos |
 | `/etc/systemd/system/vps-resources.{service,timer}` | symlinks to the files in `~/LalaBot` |
 | `~/.config/failure-webhook-url` | the Discord webhook URL the scripts post to (secret); `.old` = the previous one |
@@ -488,9 +488,9 @@ All are plain POSIX `sh` (run with `/bin/sh`, which is `dash` on Ubuntu), run as
 
 Each of AluBot, Dota2Bot and IreBot has the same three pieces:
 
-1. **A unit file in its repo** (`alubot.service`, `dota2bot.service`, `irebot.service`), linked into systemd: `Type=notify`, `WatchdogSec=120`, `TimeoutStartSec=300`, `Restart=always`, `ExecStopPost` → LalaBot's `notify_failure.sh`.
+1. **How it runs, set in its repo**: AluBot's unit file `alubot.service`, linked into systemd: `Type=notify`, `WatchdogSec=120`, `TimeoutStartSec=300`, `Restart=always`, `ExecStopPost` → LalaBot's `notify_failure.sh`. Dota2Bot and IreBot: a `compose.yml` (see [Bots in Docker containers](#-bots-in-docker-containers)).
 2. **`notify_ready()` (`READY=1`) + `watchdog_loop()`** from `shared/runtime.py` (see the table in the `Type=notify` section).
-3. **A healthcheck loop** pinging the bot's `HEALTHCHECK_URL` (from its `.env`) every 5 min, only in prod (`BOT_ENV=prod`, set in the unit), and only when healthy.
+3. **A healthcheck loop** pinging the bot's `HEALTHCHECK_URL` (from its `.env`) every 5 min, only in prod (`BOT_ENV=prod`, set in the unit or `compose.yml`), and only when healthy.
 
 ### 🔍 What each bot's healthcheck checks
 
@@ -516,7 +516,7 @@ LalaBot doesn't use `shared`: it's a plain discord.py bot with `logging`, so it 
 
 ## 🐳 Bots in Docker containers
 
-Dota2Bot runs as a Docker container (Docker Compose, `~/Dota2Bot/compose.yml`) instead of a systemd service; its old `dota2bot.service` is masked, so nothing can start a second copy next to the container. Each systemd piece above has a Docker counterpart:
+Dota2Bot and IreBot run as Docker containers (Docker Compose: `~/Dota2Bot/compose.yml`, `~/IrenesBot/compose.yml`) instead of systemd services; their old units are masked, so nothing can start a second copy next to the container. Each systemd piece above has a Docker counterpart:
 
 | systemd service | Docker container |
 | --- | --- |
@@ -533,7 +533,7 @@ How `ext/containers.py` tells a crash from a stop: `docker stop`, `docker restar
 
 `/versions` reads a container's commit from its image's `org.opencontainers.image.revision` label (the deploy passes `GIT_COMMIT`), since the start time says little: the container is recreated only when the image changes.
 
-The deploy (`.github/workflows/deploy.yml` in Dota2Bot) pulls, builds the image on the VPS (holding the Shared-Bot-Utilities lock, because the image copies that checkout), runs `docker compose up -d --wait` and prunes old images and week-old build cache. It also runs weekly, so the image gets the base image's security updates.
+The deploy (`.github/workflows/deploy.yml` in each bot's repo) pulls, builds the image on the VPS (holding the Shared-Bot-Utilities lock, because the image copies that checkout), runs `docker compose up -d --wait` and prunes old images and week-old build cache. It also runs weekly, so the image gets the base image's security updates.
 
 ---
 
@@ -601,7 +601,7 @@ Everything below follows from that.
 - **Pings only when healthy.** A process that's running but disconnected is the hardest failure to notice. Making the ping conditional turns it into a normal "pings stopped" alert.
 - **Throttling plus a recovery message.** A crash loop shouldn't flood the channel, but I still want to know how many crashes there were and when it's over.
 - **Monitoring the monitoring.** Alerts that fail silently are worse than none, so the alerting path itself pings healthchecks.io, which notifies me through a different channel.
-- **An explicit prod switch.** Running a bot in dev must not ping prod's healthchecks (that would hide an outage) or post backups. AluBot, Dota2Bot and IreBot check `BOT_ENV=prod`, which only their units set. LalaBot still uses `is_systemd_service()` (systemd sets `INVOCATION_ID` for every service).
+- **An explicit prod switch.** Running a bot in dev must not ping prod's healthchecks (that would hide an outage) or post backups. AluBot, Dota2Bot and IreBot check `BOT_ENV=prod`, which only AluBot's unit and the others' `compose.yml` set. LalaBot still uses `is_systemd_service()` (systemd sets `INVOCATION_ID` for every service).
 
 ## 🕳️ What's not covered
 
@@ -609,4 +609,4 @@ Everything below follows from that.
 - **Twitch problems behind connected sockets**: IreBot's healthcheck only sees that its conduit websockets are connected. An expired token or a broken EventSub subscription can leave them connected while no events arrive, and nothing notices until a command or alert doesn't work.
 - **healthchecks.io or Discord being down**: then I don't get the alerts that go through them.
 - **Backups only live in Discord.** There's no second copy elsewhere.
-- **Docker.** The bots are moving to Docker one at a time; Dota2Bot is the first (see the section below). Most of this page still describes the systemd services. AluBot and IreBot are prepared for it: `BOT_ENV`, the freeze thread, the health file and the clean `SIGTERM` stop all work in a container.
+- **Docker.** The bots are moving to Docker one at a time; Dota2Bot and IreBot already have (see the section below). Most of this page still describes the systemd services. AluBot is prepared for it: `BOT_ENV`, the freeze thread, the health file and the clean `SIGTERM` stop all work in a container.

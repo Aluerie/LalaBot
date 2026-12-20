@@ -20,7 +20,7 @@ inspect() { docker inspect --type=container -f "$2" "$1" 2>/dev/null; }
 # (no spaces: entries split on them)
 for entry in \
     "lalabot unit LalaBot .env ^HEALTHCHECK_URL=." \
-    "irebot unit IrenesBot .env ^HEALTHCHECK_URL=." \
+    "irebot container IrenesBot .env ^HEALTHCHECK_URL=." \
     "alubot unit AluBot .env ^HEALTHCHECK_URL=." \
     "dota2bot container Dota2Bot .env ^HEALTHCHECK_URL=."; do
     set -- $entry
