@@ -405,7 +405,7 @@ A deploy stops the old container with a `kill` first, so no crash alert. Only on
 
 **`/versions`** checks that a deploy landed: each image carries its commit as a label (`org.opencontainers.image.revision`) and as the `GIT_COMMIT` variable (which the bots' "is up" posts use), so it compares the running image's commit with the checkout and GitHub.
 
-LalaBot deploys the old way (`.github/workflows/deploy_service.yml`): `check`, then over SSH `git pull`, `uv sync --no-dev`, `sudo systemctl daemon-reload`, `sudo systemctl restart lalabot`, which waits for `READY=1`.
+LalaBot deploys the old way (`.github/workflows/deploy.yml`): `check`, then over SSH `git pull`, `uv sync --no-dev`, `sudo systemctl daemon-reload`, `sudo systemctl restart lalabot`, which waits for `READY=1`.
 
 ### 💾 The daily backup
 
@@ -549,7 +549,7 @@ All are plain POSIX `sh` (run with `/bin/sh`, which is `dash` on Ubuntu), run as
 
 **[Makefile](../Makefile)**: run on the dev machine. `make monitoring` (the checklist above, over SSH), `make scp` (upload `.env` to the VPS), `make db` / `make db-down` (the dev database).
 
-**[.github/workflows/deploy_service.yml](../.github/workflows/deploy_service.yml)**: LalaBot's deploy (see the walkthrough).
+**[.github/workflows/deploy.yml](../.github/workflows/deploy.yml)**: LalaBot's deploy (see the walkthrough).
 
 **[tests/](../tests/)**: pytest tests for the pure logic: report math, the container watcher's crash rules and alerts, backup check, journal formatting, `/versions` lines, job alerts, the reboot marker, timestamps, `SIGTERM`. Run with `uv run pytest`.
 
