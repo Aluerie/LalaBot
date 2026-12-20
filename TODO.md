@@ -1,20 +1,5 @@
 # 📝 TODO
 
-## 🐘 Remove the old PostgreSQL 15 and 16 clusters (after 2026-12-03)
-
-On 2026-11-26 the database moved from PostgreSQL 15 to 19 (`pg_upgradecluster`).
-The old clusters are kept stopped as a fallback for a week; once the bots and the daily backups look fine on 19:
-
-1. ✅ Done on 2026-12-20: the 16 cluster was empty, and 15 was dumped to `~/pg15-final-2026-12-20.sql.gz` on the VPS
-   (`pg_dumpall`, 208 KB), then both clusters were dropped.
-
-2. ✅ Done on 2026-12-20: `postgresql-19` and `postgresql-client-19` were marked as manually installed (they were
-   automatic, kept only by the `postgresql` metapackage), then the 15/16 packages and the metapackage were removed
-   and purged. Without the metapackage a new major version no longer installs itself: install `postgresql-20` on purpose.
-
-3. On the dev machine, uninstall the native PostgreSQL 17 (Windows service `postgresql-x64-17`): since 2026-11-27 the bots use
-   the `dev-db` container (PostgreSQL 19, port 5433, `make db`). Check first that nothing else needs it.
-
 ## 🐳 Move PostgreSQL into Docker (maybe)
 
 The bots run in Docker and use the host's PostgreSQL 19 through its mounted Unix socket (peer authentication).
@@ -22,13 +7,14 @@ Moving the database into a container too is optional.
 
 * For: the version is pinned in `compose.yml` (`postgres:19`), so the same file gives an identical database in dev;
   major upgrades become "dump, change the tag, restore" instead of `pg_upgradecluster`; no more apt packages
-  and extra clusters (like the 15/16 cleanup above).
+  and extra clusters (like the 15/16 cleanup done on 2026-12-20).
 * Against: it already works, and moving it is the riskiest step of the migration (the data has to move);
   the data lives in a Docker volume, so a wrong `docker compose down -v` or volume prune deletes it;
   LalaBot's `pg_dump`/`psql` would have to run through `docker exec`; one more thing that has to be up before the bots;
   minor releases come from re-pulling the image instead of unattended-upgrades.
 * Decided on 2026-12-20: not now. Revisit at the PostgreSQL 20 upgrade (around autumn 2027): the data has to move
   then anyway, so dump 19 and restore it into a `postgres:20` container instead of running `pg_upgradecluster`.
+  Staying on the host is fine too: the `postgresql` metapackage is gone, so install `postgresql-20` on purpose.
 
 ## 🦭 Consider Podman Quadlet (far future, on an OS upgrade or a new VPS)
 
